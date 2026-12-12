@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreelanceStars Team Sync</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/panel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 4h11v3.2h-7.2v3.6H16V14h-5.2v6H7V4z" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="brandTitle" class="brand-title">Team Sync</h1>
+          <p class="brand-sub">FreelanceStars Online</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="statusBadge" class="status-icon status-disconnected" title="Offline" aria-label="Offline" role="status">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+            <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
+          </svg>
+        </span>
+        <button id="reloadExtBtn" class="btn btn-ghost btn-icon-sm" type="button" title="Reload extension" aria-label="Reload extension">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+        </button>
+        <button id="disconnectBtn" class="btn btn-ghost btn-icon hidden" type="button" title="Leave session" aria-label="Leave session">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="alert alert-error hidden" role="alert"></div>
+
+    <!-- Setup / Join Card -->
+    <main id="setupView" class="panel-body">
+      <section id="authSetupCard" class="card">
+        <div class="role-toggle" role="tablist" aria-label="Session Role">
+          <button id="roleJoinBtn" class="role-tab active" type="button" role="tab" aria-selected="true">Join Session</button>
+          <button id="roleHostBtn" class="role-tab" type="button" role="tab" aria-selected="false">I am Host</button>
+        </div>
+
+        <form id="connectForm" class="form-stack">
+          <div class="field">
+            <label for="nameInput" class="sr-only">Nickname</label>
+            <input id="nameInput" class="input-uppercase" type="text" placeholder="Nickname" maxlength="40" required />
+          </div>
+
+          <!-- Join Session (Live Available Group Sessions) -->
+          <div id="joinOnlineSection" class="form-stack">
+            <div class="sessions-header">
+              <h2 class="section-label">Available Group Sessions</h2>
+              <button id="refreshSessionsBtn" class="btn btn-ghost btn-icon-sm" type="button" title="Refresh group list" aria-label="Refresh group list">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+              </button>
+            </div>
+
+            <div id="groupSearchWrap" class="field hidden">
+              <label for="groupSearchInput" class="sr-only">Filter group sessions</label>
+              <input id="groupSearchInput" type="text" placeholder="Filter by group or host name..." />
+            </div>
+
+            <div id="sessionsList" class="sessions-list" aria-live="polite"></div>
+          </div>
+
+          <!-- Host Setup -->
+          <div id="hostFormSection" class="form-stack hidden">
+            <div class="field">
+              <label for="groupNameInput" class="sr-only">Group Name</label>
+              <input id="groupNameInput" class="input-uppercase" type="text" placeholder="Group Name (optional)" maxlength="40" />
+            </div>
+
+            <div class="field">
+              <label for="passwordInput" class="sr-only">Session Password</label>
+              <input id="passwordInput" type="password" placeholder="Session Password (optional)" />
+            </div>
+
+            <button id="connectBtn" class="btn btn-primary btn-full" type="submit">
+              Start Group Session
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card tip-card">
+        <h2 class="section-label">Quick Guide</h2>
+        <ol class="tip-list">
+          <li><strong>Host</strong> selects <strong>I am Host</strong>, enters a Group Name, and clicks <strong>Start Group Session</strong>.</li>
+          <li><strong>Teammates</strong> enter their Nickname, pick their group from <strong>Available Group Sessions</strong>, and click <strong>Join</strong>.</li>
+          <li>Open <strong>freelancestars.org/design_tasks</strong> and click the <strong>Hot Sync</strong> icon to claim and track tasks in real time.</li>
+        </ol>
+      </section>
+    </main>
+
+    <!-- Connected View -->
+    <main id="connectedView" class="panel-body hidden">
+      <div class="nav-tabs-3" role="tablist" aria-label="Session Sections">
+        <button id="taskModeTabBtn" class="role-tab active" data-tab="mytask" type="button" role="tab" aria-selected="true" title="Click again to switch between MyTask and OpenTask">MyTask</button>
+        <button class="role-tab" data-tab="team" type="button" role="tab" aria-selected="false">Team (<span id="userCount">0</span>)</button>
+        <button class="role-tab" data-tab="setting" type="button" role="tab" aria-selected="false">Setting</button>
+      </div>
+
+      <section id="tabMytask" class="tasks-section">
+        <div id="taskFilterBar" class="filter-bar">
+          <div class="search-wrap" style="flex:1; min-width:0;">
+            <label for="searchInput" class="sr-only">Search tasks</label>
+            <input id="searchInput" type="text" placeholder="Search Task ID, project..." />
+            <button id="clearSearchBtn" class="btn btn-link search-clear-btn hidden" type="button">Clear</button>
+          </div>
+          <div class="filter-tabs" role="tablist" aria-label="Task Filters" style="flex-shrink:0;">
+            <button class="filter-chip active" data-filter="all" type="button" role="tab" aria-selected="true" title="All Active Tasks" aria-label="All Active Tasks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+              <span class="chip-count" id="countAll">0</span>
+            </button>
+            <button id="doneFilterBtn" class="filter-chip" data-filter="done_toggle" type="button" role="tab" aria-selected="false" title="My Done (click again for Team Done)" aria-label="My Done">
+              <span id="doneFilterLabel" style="display:inline-flex; align-items:center;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </span>
+              <span class="chip-count" id="countDone">0</span>
+            </button>
+            <button id="syncReloadBtn" class="filter-chip filter-sync-btn" type="button" title="Hot Sync My tasks & Open tasks" aria-label="Hot Sync My tasks & Open tasks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="tasksContainer" class="tasks-list"></div>
+      </section>
+
+      <section id="tabTeam" class="card compact-card hidden">
+        <div class="section-row">
+          <h2 class="section-label">Online Team</h2>
+          <span id="teamTotalDone" class="section-meta">Overall Task Finish: 0</span>
+        </div>
+        <div id="usersList" class="users-wrap"></div>
+      </section>
+
+      <section id="tabSetting" class="card compact-card hidden">
+        <div id="sessionInfoBox" style="margin-bottom:14px;">
+          <div class="section-row" style="margin-bottom:6px;">
+            <h2 class="section-label">Active Group</h2>
+            <span id="sessionIdBadge" class="mini-tag"></span>
+          </div>
+          <p id="sessionGroupSummary" class="field-hint" style="margin:0;"></p>
+        </div>
+
+        <div class="section-row">
+          <h2 class="section-label">Session Password</h2>
+          <span id="passwordStateTag" class="mini-tag hidden">Password On</span>
+        </div>
+        <form id="passwordForm" class="inline-form">
+          <label for="newPasswordInput" class="sr-only">Set or clear session password</label>
+          <input id="newPasswordInput" type="password" placeholder="New password (blank = remove)" />
+          <button class="btn btn-primary btn-sm" type="submit">Save</button>
+        </form>
+        <p id="nonHostSettingNote" class="field-hint hidden" style="margin:0;">
+          Only the Host can change the session password.
+        </p>
+      </section>
+    </main>
+
+    <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="modal-card">
+        <h2 id="confirmTitle" class="modal-title">Leave session?</h2>
+        <p id="confirmMessage" class="modal-desc"></p>
+        <div id="confirmChecklist" class="modal-checklist hidden"></div>
+        <div class="modal-actions">
+          <button id="confirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+          <button id="confirmOkBtn" class="btn btn-danger btn-sm" type="button">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="/panel.js"></script>
+</body>
+</html>

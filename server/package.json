@@ -1,0 +1,16 @@
+{
+  "name": "freelancestars-team-sync-server",
+  "version": "3.0.0",
+  "description": "Multi-room cloud WebSocket & HTTP server for FreelanceStars Team Sync (Render-optimized)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test server.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

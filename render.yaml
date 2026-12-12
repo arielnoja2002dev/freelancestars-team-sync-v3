@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: freelancestars-team-sync-v3
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production

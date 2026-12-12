@@ -1,0 +1,94 @@
+.fst-sync-th {
+  white-space: nowrap;
+  padding: 8px 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.fst-sync-cell {
+  white-space: nowrap;
+  padding: 8px 12px;
+  vertical-align: middle;
+}
+
+.fst-sync-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fst-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fst-badge-offline {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.fst-badge-open {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.fst-badge-progress {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.fst-badge-done {
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.fst-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, transform 120ms ease, border-color 150ms ease;
+}
+
+.fst-btn:active {
+  transform: scale(0.96);
+}
+
+.fst-btn-accept {
+  background: #4f46e5;
+  color: #ffffff;
+}
+.fst-btn-accept:hover {
+  background: #4338ca;
+}
+
+.fst-btn-done {
+  background: #059669;
+  color: #ffffff;
+}
+.fst-btn-done:hover {
+  background: #047857;
+}
+
+.fst-btn-release {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+.fst-btn-release:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}

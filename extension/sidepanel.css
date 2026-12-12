@@ -1,0 +1,126 @@
+:root {
+  --bg: hsl(220, 25%, 97%);
+  --surface: hsl(0, 0%, 100%);
+  --surface-subtle: hsl(220, 20%, 94%);
+  --border: hsl(220, 18%, 88%);
+  --text: hsl(222, 32%, 14%);
+  --text-muted: hsl(220, 14%, 46%);
+  --primary: hsl(243, 75%, 58%);
+  --primary-hover: hsl(243, 75%, 50%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: hsl(222, 20%, 10%);
+    --surface: hsl(222, 18%, 14%);
+    --surface-subtle: hsl(222, 16%, 19%);
+    --border: hsl(222, 15%, 24%);
+    --text: hsl(220, 20%, 94%);
+    --text-muted: hsl(220, 12%, 64%);
+    --primary: hsl(243, 82%, 67%);
+    --primary-hover: hsl(243, 82%, 60%);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.panel-frame {
+  width: 100%;
+  height: 100vh;
+  border: none;
+  display: block;
+  background: var(--bg);
+}
+
+.offline-shell {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.shell-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+}
+
+.shell-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.shell-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  animation: spin 0.8s linear infinite;
+  margin-bottom: 4px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.shell-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.shell-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.btn-retry {
+  margin-top: 6px;
+  padding: 9px 20px;
+  border: none;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+
+.btn-retry:hover {
+  background: var(--primary-hover);
+}
