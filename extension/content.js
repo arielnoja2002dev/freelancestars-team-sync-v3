@@ -309,6 +309,24 @@
     return true;
   }
 
+  function detectOpenPageCapabilities() {
+    const clickables = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"));
+    const hasAssignBtn = clickables.some((el) => normText(el).toLowerCase().startsWith("assign task"));
+    const hasVersionControls = clickables.some((el) => {
+      const txt = normText(el).toLowerCase();
+      return txt.startsWith("prepare new version") || txt.startsWith("finalize new version");
+    });
+    const hasConfirmHeading = Array.from(
+      document.querySelectorAll("h1, h2, h3, h4, h5, h6, div, span, strong, b")
+    ).some((el) => normText(el).toLowerCase() === "confirm task");
+    return {
+      ok: true,
+      url: location.href,
+      hasAssignBtn,
+      canDirectConfirm: hasVersionControls || hasConfirmHeading,
+    };
+  }
+
   function clickAssignTaskOnPage(taskId) {
     const clickables = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"));
     const assignBtn = clickables.find((el) => {
@@ -343,6 +361,9 @@
       scrollToTaskRow(msg.taskId, msg.targetKind || "my_tasks");
     } else if (msg.type === "TEAM_SYNC_ASSIGN_TASK") {
       sendResponse(clickAssignTaskOnPage(msg.taskId));
+      return true;
+    } else if (msg.type === "TEAM_SYNC_CHECK_OPEN_PAGE") {
+      sendResponse(detectOpenPageCapabilities());
       return true;
     }
   });

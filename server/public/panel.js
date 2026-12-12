@@ -653,6 +653,7 @@ let openTasksError = null;
 let didAutoSyncOnConnect = false;
 let lastSeenChatId = null;
 let hasUnreadChat = false;
+let openPageCanDirectConfirm = false;
 
 function setConnectedTab(tab) {
   if (tab === "mytask" && activeConnectedTab === "mytask") {
@@ -1144,7 +1145,9 @@ function renderOpenTasks() {
         buttons.push(`<button class="btn btn-primary btn-xs" data-act="open_more_open" data-id="${escapeHtml(t.taskId)}"${disabledAttr}>Show More</button>`);
       } else if (isMine || currentState.isHost) {
         buttons.push(`<button class="btn btn-primary btn-xs" data-act="assign_open" data-id="${escapeHtml(t.taskId)}">Assign Task</button>`);
-        buttons.push(`<button class="btn btn-success btn-xs" data-act="complete_open" data-id="${escapeHtml(t.taskId)}">Mark as Done</button>`);
+        if (openPageCanDirectConfirm) {
+          buttons.push(`<button class="btn btn-success btn-xs" data-act="complete_open" data-id="${escapeHtml(t.taskId)}">Mark as Done</button>`);
+        }
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="release" data-id="${escapeHtml(t.taskId)}">Release</button>`);
       }
       buttons.push(`<button class="btn btn-secondary btn-xs" data-act="copy_id" data-id="${escapeHtml(t.taskId)}">Copy ID</button>`);
@@ -1332,6 +1335,7 @@ els.tasksContainer.addEventListener("click", (e) => {
       showToast("Release or assign your current Open task first.");
       return;
     }
+    openPageCanDirectConfirm = false;
     const openTaskObj = openTasksList.find((t) => t && t.taskId === taskId) || { taskId };
     startPendingAccept();
     sendAction({ type: "accept_open_task", task: openTaskObj }, (ok) => {
@@ -1553,6 +1557,7 @@ function renderAll(showNoteToast = false, showErrorToast = false) {
     didAutoSyncOnConnect = false;
     lastSeenChatId = null;
     hasUnreadChat = false;
+    openPageCanDirectConfirm = false;
     els.teamUnreadDot?.classList.add("hidden");
     openTasksList = [];
     openTasksError = null;
@@ -1567,7 +1572,15 @@ function renderAll(showNoteToast = false, showErrorToast = false) {
 }
 
 chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || msg.type !== "TEAM_SYNC_STATE") return;
+  if (!msg) return;
+  if (msg.type === "TEAM_SYNC_OPEN_PAGE_INFO") {
+    openPageCanDirectConfirm = Boolean(msg.canDirectConfirm);
+    if (taskViewMode === "opentask") {
+      renderTasks();
+    }
+    return;
+  }
+  if (msg.type !== "TEAM_SYNC_STATE") return;
   const prevNote = currentState.lastNote;
   const prevError = currentState.lastError;
   currentConfig = msg.config || currentConfig;

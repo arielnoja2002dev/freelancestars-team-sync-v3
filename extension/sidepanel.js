@@ -189,6 +189,7 @@ const ALLOWED_BRIDGE_REQUEST_TYPES = new Set([
   "TEAM_SYNC_ACTION",
   "TEAM_SYNC_SYNC_NOW",
   "TEAM_SYNC_ASSIGN_TASK",
+  "TEAM_SYNC_CHECK_OPEN_PAGE",
   "TEAM_SYNC_OPEN_TASK",
   "TEAM_SYNC_SCROLL_TO_TASK",
   "TEAM_SYNC_RETURN_TO_TASKS",
@@ -242,7 +243,14 @@ window.addEventListener("message", (event) => {
 
 // Forward background broadcasts -> remote panel iframe
 chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || msg.type !== "TEAM_SYNC_STATE" || !panelFrame.contentWindow || panelFrame.classList.contains("hidden")) return;
+  if (
+    !msg ||
+    (msg.type !== "TEAM_SYNC_STATE" && msg.type !== "TEAM_SYNC_OPEN_PAGE_INFO") ||
+    !panelFrame.contentWindow ||
+    panelFrame.classList.contains("hidden")
+  ) {
+    return;
+  }
   panelFrame.contentWindow.postMessage(
     {
       __fstBridgeEvent: true,

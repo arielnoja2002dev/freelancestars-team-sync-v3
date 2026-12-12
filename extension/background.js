@@ -667,6 +667,33 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === "TEAM_SYNC_CHECK_OPEN_PAGE") {
+    chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*", active: true }, async (activeTabs) => {
+      try {
+        let target = (activeTabs || []).find((t) => t && t.id != null);
+        if (!target) {
+          const allTabs = await chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*" });
+          target = (allTabs || []).find((t) => t && t.id != null);
+        }
+        if (!target || target.id == null) {
+          sendResponse({ ok: false, canDirectConfirm: false });
+          return;
+        }
+        try {
+          const res = await chrome.tabs.sendMessage(target.id, { type: "TEAM_SYNC_CHECK_OPEN_PAGE" });
+          sendResponse(res || { ok: false, canDirectConfirm: false });
+        } catch {
+          await chrome.scripting.executeScript({ target: { tabId: target.id }, files: ["content.js"] });
+          const res = await chrome.tabs.sendMessage(target.id, { type: "TEAM_SYNC_CHECK_OPEN_PAGE" });
+          sendResponse(res || { ok: false, canDirectConfirm: false });
+        }
+      } catch {
+        sendResponse({ ok: false, canDirectConfirm: false });
+      }
+    });
+    return true;
+  }
+
   if (msg.type === "TEAM_SYNC_ASSIGN_TASK" && msg.taskId) {
     chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*", active: true }, async (activeTabs) => {
       let target = (activeTabs || []).find((t) => t && t.id != null);
@@ -749,5 +776,30 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     });
     sendResponse({ ok: true });
     return true;
+  }
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (
+    changeInfo.status === "complete" &&
+    tab &&
+    typeof tab.url === "string" &&
+    /^https:\/\/([^/]+\.)?freelancestars\.org\/design_tasks\/\d+/i.test(tab.url)
+  ) {
+    chrome.tabs
+      .sendMessage(tabId, { type: "TEAM_SYNC_CHECK_OPEN_PAGE" })
+      .then((res) => {
+        if (res && res.ok) {
+          chrome.runtime
+            .sendMessage({
+              type: "TEAM_SYNC_OPEN_PAGE_INFO",
+              url: res.url,
+              hasAssignBtn: Boolean(res.hasAssignBtn),
+              canDirectConfirm: Boolean(res.canDirectConfirm),
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
   }
 });
