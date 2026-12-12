@@ -6,11 +6,11 @@ const loadingState = document.getElementById("loadingState");
 const loadingTitle = document.getElementById("loadingTitle");
 const loadingDesc = document.getElementById("loadingDesc");
 const offlineState = document.getElementById("offlineState");
-const retryBtn = document.getElementById("retryBtn");
 const panelFrame = document.getElementById("panelFrame");
 
 let isBooting = false;
 let coldStartTimer = null;
+let offlineHeartbeatTimer = null;
 
 function showLoading() {
   panelFrame.classList.add("hidden");
@@ -27,6 +27,34 @@ function showLoading() {
   }, 2500);
 }
 
+function stopOfflineHeartbeat() {
+  if (offlineHeartbeatTimer) {
+    clearInterval(offlineHeartbeatTimer);
+    offlineHeartbeatTimer = null;
+  }
+}
+
+function startOfflineHeartbeat() {
+  stopOfflineHeartbeat();
+  offlineHeartbeatTimer = setInterval(async () => {
+    if (isBooting || !panelFrame.classList.contains("hidden")) {
+      stopOfflineHeartbeat();
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    try {
+      const res = await fetch(`${SERVER_URL}/health?t=${Date.now()}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        stopOfflineHeartbeat();
+        bootShell();
+      }
+    } catch {}
+  }, 5000);
+}
+
 function showOffline() {
   if (coldStartTimer) {
     clearTimeout(coldStartTimer);
@@ -37,9 +65,11 @@ function showOffline() {
   statusView.classList.remove("hidden");
   loadingState.classList.add("hidden");
   offlineState.classList.remove("hidden");
+  startOfflineHeartbeat();
 }
 
 function showPanel() {
+  stopOfflineHeartbeat();
   if (coldStartTimer) {
     clearTimeout(coldStartTimer);
     coldStartTimer = null;
@@ -89,8 +119,6 @@ async function bootShell() {
     showOffline();
   }
 }
-
-retryBtn.addEventListener("click", () => bootShell());
 
 window.addEventListener("offline", () => {
   showOffline();

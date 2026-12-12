@@ -106,21 +106,3 @@ html, body {
   line-height: 1.5;
   color: var(--text-muted);
 }
-
-.btn-retry {
-  margin-top: 6px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-retry:hover {
-  background: transparent;
-  text-decoration: underline;
-}
