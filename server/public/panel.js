@@ -1102,7 +1102,6 @@ function renderTasks() {
           ? ` disabled title="Release or finish your current task first"`
           : "";
         buttons.push(`<button class="btn btn-primary btn-xs" data-act="accept" data-id="${escapeHtml(t.taskId)}"${acceptDisabledAttr}>Show More</button>`);
-        buttons.push(`<button class="btn btn-success btn-xs" data-act="complete" data-id="${escapeHtml(t.taskId)}"${acceptDisabledAttr}>Mark as Done</button>`);
       } else if (t.teamStatus === "in_progress" && (isMine || currentState.isHost)) {
         buttons.push(`<button class="btn btn-success btn-xs" data-act="complete" data-id="${escapeHtml(t.taskId)}">Mark as Done</button>`);
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="release" data-id="${escapeHtml(t.taskId)}">Release</button>`);
