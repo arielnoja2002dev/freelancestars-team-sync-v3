@@ -1138,20 +1138,6 @@ function createTeamSyncServer(options = {}) {
             existing &&
             existing.teamStatus === "in_progress" &&
             existing.assignee &&
-            existing.assignee.toLowerCase() !== myLower &&
-            !meta.isHost
-          ) {
-            sendJson(ws, {
-              type: "error",
-              message: `Only ${existing.assignee} or the Host can mark this task done.`,
-            });
-            return;
-          }
-          const myLower = meta.name.toLowerCase();
-          if (
-            existing &&
-            existing.teamStatus === "in_progress" &&
-            existing.assignee &&
             existing.assignee.toLowerCase() !== myLower
           ) {
             sendJson(ws, {
