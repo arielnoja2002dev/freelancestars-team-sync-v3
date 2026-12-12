@@ -713,20 +713,27 @@ document.querySelectorAll(".filter-chip").forEach((chip) => {
       if (activeFilter === "all") {
         activeFilter = doneViewMode;
       } else {
-        doneViewMode = doneViewMode === "my_done" ? "all_done" : "my_done";
+        if (doneViewMode === "my_done") doneViewMode = "all_done";
+        else if (doneViewMode === "all_done") doneViewMode = "blocked";
+        else doneViewMode = "my_done";
         activeFilter = doneViewMode;
       }
       if (els.doneFilterLabel) {
-        els.doneFilterLabel.innerHTML =
-          doneViewMode === "all_done"
-            ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>`
-            : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>`;
+        if (doneViewMode === "all_done") {
+          els.doneFilterLabel.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>`;
+        } else if (doneViewMode === "blocked") {
+          els.doneFilterLabel.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>`;
+        } else {
+          els.doneFilterLabel.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>`;
+        }
       }
       if (els.doneFilterBtn) {
         const labelText =
           doneViewMode === "all_done"
-            ? "Team Done (click again for My Done)"
-            : "My Done (click again for Team Done)";
+            ? "Team Done (click again for Blocked)"
+            : doneViewMode === "blocked"
+              ? "Blocked / Can't Finish (click again for My Done)"
+              : "My Done (click again for Team Done)";
         els.doneFilterBtn.title = labelText;
         els.doneFilterBtn.setAttribute("aria-label", labelText);
       }
@@ -1042,20 +1049,27 @@ function renderOpenTasks() {
   const myName = (currentState.name || "").trim().toLowerCase();
   let myDoneCount = 0;
   let allDoneCount = 0;
+  let blockedCount = 0;
   const doneTaskIds = new Set();
   for (const t of allServerTasks) {
     if (t && t.teamStatus === "done") {
-      allDoneCount++;
       doneTaskIds.add(t.taskId);
-      const doneOwner = (t.completedBy || t.assignee || "").trim().toLowerCase();
-      if (doneOwner === myName) myDoneCount++;
+      if (t.blockedReason) {
+        blockedCount++;
+      } else {
+        allDoneCount++;
+        const doneOwner = (t.completedBy || t.assignee || "").trim().toLowerCase();
+        if (doneOwner === myName) myDoneCount++;
+      }
     }
   }
 
   const activeOpenList = openTasksList.filter((t) => t && !doneTaskIds.has(t.taskId));
   els.countAll.textContent = String(activeOpenList.length);
   if (els.countDone) {
-    els.countDone.textContent = String(doneViewMode === "all_done" ? allDoneCount : myDoneCount);
+    els.countDone.textContent = String(
+      doneViewMode === "all_done" ? allDoneCount : doneViewMode === "blocked" ? blockedCount : myDoneCount
+    );
   }
 
   if (openTasksLoading && openTasksList.length === 0) {
@@ -1166,12 +1180,17 @@ function renderTasks() {
   let activeCount = 0;
   let myDoneCount = 0;
   let allDoneCount = 0;
+  let blockedCount = 0;
 
   for (const t of allTasks) {
     if (t.teamStatus === "done") {
-      allDoneCount++;
-      const doneOwner = (t.completedBy || t.assignee || "").trim().toLowerCase();
-      if (doneOwner === myName) myDoneCount++;
+      if (t.blockedReason) {
+        blockedCount++;
+      } else {
+        allDoneCount++;
+        const doneOwner = (t.completedBy || t.assignee || "").trim().toLowerCase();
+        if (doneOwner === myName) myDoneCount++;
+      }
     } else if (t.source !== "opentask") {
       activeCount++;
     }
@@ -1184,15 +1203,19 @@ function renderTasks() {
     els.countAll.textContent = String(activeCount);
   }
   if (els.countDone) {
-    els.countDone.textContent = String(doneViewMode === "all_done" ? allDoneCount : myDoneCount);
+    els.countDone.textContent = String(
+      doneViewMode === "all_done" ? allDoneCount : doneViewMode === "blocked" ? blockedCount : myDoneCount
+    );
   }
 
   const filtered = allTasks.filter((t) => {
     if (activeFilter === "my_done") {
       const doneOwner = (t.completedBy || t.assignee || "").trim().toLowerCase();
-      if (t.teamStatus !== "done" || doneOwner !== myName) return false;
+      if (t.teamStatus !== "done" || Boolean(t.blockedReason) || doneOwner !== myName) return false;
     } else if (activeFilter === "all_done") {
-      if (t.teamStatus !== "done") return false;
+      if (t.teamStatus !== "done" || Boolean(t.blockedReason)) return false;
+    } else if (activeFilter === "blocked") {
+      if (t.teamStatus !== "done" || !t.blockedReason) return false;
     } else {
       if (t.teamStatus === "done" || t.source === "opentask") return false;
     }
@@ -1261,7 +1284,11 @@ function renderTasks() {
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="release" data-id="${escapeHtml(t.taskId)}">Release</button>`);
       }
 
-      if (currentState.isHost && t.teamStatus === "done" && (activeFilter === "my_done" || activeFilter === "all_done")) {
+      if (
+        currentState.isHost &&
+        t.teamStatus === "done" &&
+        (activeFilter === "my_done" || activeFilter === "all_done" || activeFilter === "blocked")
+      ) {
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="redo" data-id="${escapeHtml(t.taskId)}">Redo Task</button>`);
       }
       buttons.push(`<button class="btn btn-secondary btn-xs" data-act="copy_id" data-id="${escapeHtml(t.taskId)}">Copy ID</button>`);
