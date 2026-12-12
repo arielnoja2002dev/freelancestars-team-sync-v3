@@ -507,9 +507,21 @@ test("REL-H5: Task state machine enforces release_task and complete_task invaria
     assert.equal(openDoneState.tasks["OPEN-99"].source, "opentask");
     assert.equal(openDoneState.tasks["OPEN-99"].teamStatus, "done");
 
+    // Non-host cannot redo_task; Host can redo_task
     bob.send(JSON.stringify({ type: "redo_task", taskId: "OPEN-99" }));
-    const openRedoState = await bob.nextMessage();
-    await alice.nextMessage();
+    assert.match((await bob.nextMessage()).message, /Host permission required/i);
+
+    await host.ws.nextMessage(); // bob joined / prior state
+    host.ws.send(JSON.stringify({ type: "redo_task", taskId: "OPEN-99" }));
+    let openRedoState;
+    for (let i = 0; i < 10; i += 1) {
+      const m = await host.ws.nextMessage();
+      if (m.type === "state" && !m.tasks["OPEN-99"]) {
+        openRedoState = m;
+        break;
+      }
+    }
+    assert.ok(openRedoState);
     assert.equal(openRedoState.tasks["OPEN-99"], undefined);
 
     alice.close();

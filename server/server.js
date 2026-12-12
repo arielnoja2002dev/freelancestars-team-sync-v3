@@ -1319,6 +1319,10 @@ function createTeamSyncServer(options = {}) {
         }
 
         if (msg.type === "redo_task") {
+          if (!meta.isHost) {
+            sendJson(ws, { type: "error", message: "Host permission required to reopen a completed task." });
+            return;
+          }
           const taskId = cleanStr(msg.taskId, 80);
           const task =
             isSafeTaskKey(taskId) && Object.hasOwn(room.tasks, taskId) ? room.tasks[taskId] : null;

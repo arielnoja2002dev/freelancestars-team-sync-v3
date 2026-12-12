@@ -1107,7 +1107,7 @@ function renderTasks() {
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="release" data-id="${escapeHtml(t.taskId)}">Release</button>`);
       }
 
-      if (t.teamStatus === "done" && (activeFilter === "my_done" || activeFilter === "all_done")) {
+      if (currentState.isHost && t.teamStatus === "done" && (activeFilter === "my_done" || activeFilter === "all_done")) {
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="redo" data-id="${escapeHtml(t.taskId)}">Redo Task</button>`);
       }
       buttons.push(`<button class="btn btn-secondary btn-xs" data-act="copy_id" data-id="${escapeHtml(t.taskId)}">Copy ID</button>`);
@@ -1251,7 +1251,19 @@ els.tasksContainer.addEventListener("click", (e) => {
       },
     });
   } else if (act === "unlock") sendAction({ type: "host_unlock_task", taskId });
-  else if (act === "redo") sendAction({ type: "redo_task", taskId });
+  else if (act === "redo") {
+    if (!currentState.isHost) {
+      showToast("Only the Host can reopen a completed task.", "error");
+      return;
+    }
+    openConfirmModal({
+      title: "Reopen completed task?",
+      message: `Move ${taskId} back to Open so it can be worked on again?`,
+      okLabel: "Redo Task",
+      okVariant: "danger",
+      onConfirm: () => sendAction({ type: "redo_task", taskId }),
+    });
+  }
   else if (act === "copy_id") {
     navigator.clipboard
       .writeText(taskId)
