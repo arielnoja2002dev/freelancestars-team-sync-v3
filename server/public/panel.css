@@ -346,6 +346,11 @@ input:focus-visible {
   color: #fff;
 }
 
+.btn-warning {
+  background: var(--warning);
+  color: #fff;
+}
+
 .btn-danger {
   background: var(--danger);
   color: #fff;
@@ -829,6 +834,20 @@ input:focus-visible {
 .badge-done {
   background: var(--success-soft);
   color: var(--success);
+}
+.badge-blocked {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.task-blocked-note {
+  font-size: 11.5px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  padding: 6px 8px;
+  border-radius: 7px;
+  line-height: 1.4;
+  word-break: break-word;
 }
 
 .task-actions {

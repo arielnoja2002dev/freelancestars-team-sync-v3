@@ -109,7 +109,12 @@ const els = {
   confirmModal: document.getElementById("confirmModal"),
   confirmTitle: document.getElementById("confirmTitle"),
   confirmMessage: document.getElementById("confirmMessage"),
+  confirmModeToggle: document.getElementById("confirmModeToggle"),
+  confirmModeDoneBtn: document.getElementById("confirmModeDoneBtn"),
+  confirmModeBlockedBtn: document.getElementById("confirmModeBlockedBtn"),
   confirmChecklist: document.getElementById("confirmChecklist"),
+  confirmReasonWrap: document.getElementById("confirmReasonWrap"),
+  confirmReasonInput: document.getElementById("confirmReasonInput"),
   confirmCancelBtn: document.getElementById("confirmCancelBtn"),
   confirmOkBtn: document.getElementById("confirmOkBtn"),
   toast: document.getElementById("toast"),
@@ -482,14 +487,39 @@ els.sessionsList.addEventListener("keydown", (e) => {
 });
 
 let pendingConfirmAction = null;
+let confirmBlockedMode = false;
 
-function openConfirmModal({ title, message, okLabel, okVariant = "danger", checklist, onConfirm }) {
+function openConfirmModal({ title, message, okLabel, okVariant = "danger", checklist, allowBlocked = false, onConfirm }) {
   els.confirmTitle.textContent = title;
   els.confirmMessage.textContent = message;
-  els.confirmOkBtn.textContent = okLabel || "Confirm";
-  els.confirmOkBtn.classList.remove("btn-danger", "btn-primary", "btn-success");
-  els.confirmOkBtn.classList.add(`btn-${okVariant}`);
   pendingConfirmAction = typeof onConfirm === "function" ? onConfirm : null;
+  confirmBlockedMode = false;
+
+  const setOkStyle = (label, variant) => {
+    els.confirmOkBtn.textContent = label;
+    els.confirmOkBtn.classList.remove("btn-danger", "btn-primary", "btn-success", "btn-warning");
+    els.confirmOkBtn.classList.add(`btn-${variant}`);
+  };
+
+  const syncConfirmState = () => {
+    if (allowBlocked && confirmBlockedMode) {
+      els.confirmChecklist?.classList.add("hidden");
+      els.confirmReasonWrap?.classList.remove("hidden");
+      setOkStyle("Save as Blocked", "warning");
+      els.confirmOkBtn.disabled = !(els.confirmReasonInput?.value || "").trim();
+    } else {
+      els.confirmReasonWrap?.classList.add("hidden");
+      setOkStyle(okLabel || "Confirm", okVariant);
+      if (Array.isArray(checklist) && checklist.length > 0 && els.confirmChecklist) {
+        els.confirmChecklist.classList.remove("hidden");
+        const inputs = Array.from(els.confirmChecklist.querySelectorAll(".modal-check-input"));
+        els.confirmOkBtn.disabled = !inputs.every((cb) => cb.checked);
+      } else {
+        els.confirmChecklist?.classList.add("hidden");
+        els.confirmOkBtn.disabled = false;
+      }
+    }
+  };
 
   if (Array.isArray(checklist) && checklist.length > 0 && els.confirmChecklist) {
     els.confirmChecklist.innerHTML = checklist
@@ -501,20 +531,48 @@ function openConfirmModal({ title, message, okLabel, okVariant = "danger", check
           </label>`
       )
       .join("");
-    els.confirmChecklist.classList.remove("hidden");
-    els.confirmOkBtn.disabled = true;
-
-    const updateConfirmState = () => {
-      const inputs = Array.from(els.confirmChecklist.querySelectorAll(".modal-check-input"));
-      els.confirmOkBtn.disabled = !inputs.every((cb) => cb.checked);
-    };
     els.confirmChecklist.querySelectorAll(".modal-check-input").forEach((cb) => {
-      cb.addEventListener("change", updateConfirmState);
+      cb.addEventListener("change", syncConfirmState);
     });
   } else if (els.confirmChecklist) {
     els.confirmChecklist.innerHTML = "";
-    els.confirmChecklist.classList.add("hidden");
-    els.confirmOkBtn.disabled = false;
+  }
+
+  if (els.confirmReasonInput) {
+    els.confirmReasonInput.value = "";
+  }
+
+  if (allowBlocked && els.confirmModeToggle) {
+    els.confirmModeToggle.classList.remove("hidden");
+    const updateModeButtons = () => {
+      els.confirmModeDoneBtn?.classList.toggle("active", !confirmBlockedMode);
+      els.confirmModeBlockedBtn?.classList.toggle("active", confirmBlockedMode);
+      els.confirmModeDoneBtn?.setAttribute("aria-selected", String(!confirmBlockedMode));
+      els.confirmModeBlockedBtn?.setAttribute("aria-selected", String(confirmBlockedMode));
+      syncConfirmState();
+      if (confirmBlockedMode) {
+        els.confirmReasonInput?.focus();
+      }
+    };
+    if (els.confirmModeDoneBtn) {
+      els.confirmModeDoneBtn.onclick = () => {
+        confirmBlockedMode = false;
+        updateModeButtons();
+      };
+    }
+    if (els.confirmModeBlockedBtn) {
+      els.confirmModeBlockedBtn.onclick = () => {
+        confirmBlockedMode = true;
+        updateModeButtons();
+      };
+    }
+    if (els.confirmReasonInput) {
+      els.confirmReasonInput.oninput = syncConfirmState;
+    }
+    updateModeButtons();
+  } else {
+    els.confirmModeToggle?.classList.add("hidden");
+    syncConfirmState();
   }
 
   els.confirmModal.classList.remove("hidden");
@@ -541,10 +599,14 @@ function openLeaveConfirm() {
 
 function closeLeaveConfirm() {
   pendingConfirmAction = null;
+  confirmBlockedMode = false;
   if (els.confirmChecklist) {
     els.confirmChecklist.innerHTML = "";
     els.confirmChecklist.classList.add("hidden");
   }
+  els.confirmModeToggle?.classList.add("hidden");
+  els.confirmReasonWrap?.classList.add("hidden");
+  if (els.confirmReasonInput) els.confirmReasonInput.value = "";
   els.confirmOkBtn.disabled = false;
   els.confirmModal.classList.add("hidden");
 }
@@ -557,9 +619,10 @@ els.disconnectBtn.addEventListener("click", openLeaveConfirm);
 els.confirmCancelBtn.addEventListener("click", closeLeaveConfirm);
 els.confirmOkBtn.addEventListener("click", () => {
   const action = pendingConfirmAction;
+  const blockedReason = confirmBlockedMode ? (els.confirmReasonInput?.value || "").trim() : "";
   closeLeaveConfirm();
   if (action) {
-    action();
+    action({ blockedReason });
   }
 });
 els.confirmModal.addEventListener("click", (e) => {
@@ -1180,7 +1243,11 @@ function renderTasks() {
       } else if (t.teamStatus === "done") {
         const sourceLabel = t.source === "opentask" ? "OpenTask" : "MyTask";
         const ownerLabel = t.completedBy || t.assignee || "Team";
-        badgeHtml = `<span class="task-badge badge-done">${sourceLabel} · ${escapeHtml(ownerLabel)}</span>`;
+        if (t.blockedReason) {
+          badgeHtml = `<span class="task-badge badge-blocked">Blocked · ${sourceLabel} · ${escapeHtml(ownerLabel)}</span>`;
+        } else {
+          badgeHtml = `<span class="task-badge badge-done">${sourceLabel} · ${escapeHtml(ownerLabel)}</span>`;
+        }
       }
 
       const buttons = [];
@@ -1200,6 +1267,10 @@ function renderTasks() {
       buttons.push(`<button class="btn btn-secondary btn-xs" data-act="copy_id" data-id="${escapeHtml(t.taskId)}">Copy ID</button>`);
 
       const metaParts = [t.project, t.type, t.deliveryDate ? `Due ${t.deliveryDate}` : ""].filter(Boolean);
+      const blockedNoteHtml =
+        t.teamStatus === "done" && t.blockedReason
+          ? `<div class="task-blocked-note">${escapeHtml(t.blockedReason)}</div>`
+          : "";
 
       return `
         <article class="task-card">
@@ -1208,6 +1279,7 @@ function renderTasks() {
             ${badgeHtml}
           </div>
           <div class="task-meta">${escapeHtml(metaParts.join(" · "))}</div>
+          ${blockedNoteHtml}
           ${buttons.length ? `<div class="task-actions">${buttons.join("")}</div>` : ""}
         </article>
       `;
@@ -1252,15 +1324,16 @@ els.tasksContainer.addEventListener("click", (e) => {
     const openTaskObj = openTasksList.find((t) => t && t.taskId === taskId) || { taskId };
     openConfirmModal({
       title: "Mark task as Done?",
-      message: `Before marking ${taskId} as done, please check both items:`,
+      message: `Before marking ${taskId} as done, verify completion or log why it cannot be finished:`,
       okLabel: "Mark as Done",
       okVariant: "success",
+      allowBlocked: true,
       checklist: [
         "Finalized new version (no *_prepared.svg left)",
         "Confirmed task on FreelanceStars (selected version & submitted)",
       ],
-      onConfirm: () => {
-        sendAction({ type: "complete_open_task", task: openTaskObj }, (ok) => {
+      onConfirm: ({ blockedReason } = {}) => {
+        sendAction({ type: "complete_open_task", task: openTaskObj, blockedReason }, (ok) => {
           if (ok) {
             chrome.runtime.sendMessage({ type: "TEAM_SYNC_RETURN_TO_TASKS" });
           }
@@ -1349,15 +1422,16 @@ els.tasksContainer.addEventListener("click", (e) => {
     }
     openConfirmModal({
       title: "Mark task as Done?",
-      message: `Before marking ${taskId} as done, please check both items:`,
+      message: `Before marking ${taskId} as done, verify completion or log why it cannot be finished:`,
       okLabel: "Mark as Done",
       okVariant: "success",
+      allowBlocked: true,
       checklist: [
         "Finalized new version (no *_prepared.svg left)",
         "Confirmed task on FreelanceStars (selected version & submitted)",
       ],
-      onConfirm: () => {
-        sendAction({ type: "complete_task", taskId }, (ok) => {
+      onConfirm: ({ blockedReason } = {}) => {
+        sendAction({ type: "complete_task", taskId, blockedReason }, (ok) => {
           if (ok) {
             chrome.runtime.sendMessage({ type: "TEAM_SYNC_RETURN_TO_TASKS" });
           }

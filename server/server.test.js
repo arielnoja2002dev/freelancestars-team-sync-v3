@@ -466,8 +466,21 @@ test("REL-H5: Task state machine enforces release_task and complete_task invaria
     await alice.nextMessage();
     await bob.nextMessage();
 
-    alice.send(JSON.stringify({ type: "complete_task", taskId: "T-10" }));
+    alice.send(JSON.stringify({ type: "complete_task", taskId: "T-10", blockedReason: "Missing SVG" }));
     assert.match((await alice.nextMessage()).message, /already marked as done/i);
+
+    // Blocked reason on complete_open_task + cleared on redo_task
+    bob.send(
+      JSON.stringify({
+        type: "complete_open_task",
+        task: { taskId: "OPEN-77", project: "Missing Asset" },
+        blockedReason: "SVG file missing in task",
+      })
+    );
+    const blockedState = await bob.nextMessage();
+    await alice.nextMessage();
+    assert.equal(blockedState.tasks["OPEN-77"].teamStatus, "done");
+    assert.equal(blockedState.tasks["OPEN-77"].blockedReason, "SVG file missing in task");
 
     // OpenTask team locking: accept_open_task locks for team, release_task unlocks, assign_open_task clears
     bob.send(

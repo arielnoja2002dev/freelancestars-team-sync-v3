@@ -1307,11 +1307,18 @@ function createTeamSyncServer(options = {}) {
             }
           }
 
+          const blockedReason = cleanStr(msg.blockedReason, 200) || null;
           task.teamStatus = "done";
           if (!task.assignee) task.assignee = meta.name;
           task.completedBy = meta.name;
           task.completedAt = new Date().toISOString();
-          broadcastState(room, `${meta.name} marked ${task.taskId} done`);
+          task.blockedReason = blockedReason;
+          broadcastState(
+            room,
+            blockedReason
+              ? `${meta.name} marked ${task.taskId} blocked`
+              : `${meta.name} marked ${task.taskId} done`
+          );
           return;
         }
 
@@ -1345,6 +1352,7 @@ function createTeamSyncServer(options = {}) {
             sendJson(ws, { type: "error", message: "Session task storage limit reached." });
             return;
           }
+          const blockedReason = cleanStr(msg.blockedReason ?? rawTask.blockedReason, 200) || null;
           const now = new Date().toISOString();
           room.tasks[taskId] = {
             taskId,
@@ -1360,10 +1368,16 @@ function createTeamSyncServer(options = {}) {
             acceptedAt: now,
             completedBy: meta.name,
             completedAt: now,
+            blockedReason,
             firstSeenAt: existing ? existing.firstSeenAt : now,
             lastSeenAt: now,
           };
-          broadcastState(room, `${meta.name} marked ${taskId} done`);
+          broadcastState(
+            room,
+            blockedReason
+              ? `${meta.name} marked ${taskId} blocked`
+              : `${meta.name} marked ${taskId} done`
+          );
           return;
         }
 
@@ -1384,6 +1398,7 @@ function createTeamSyncServer(options = {}) {
             task.acceptedAt = null;
             task.completedBy = null;
             task.completedAt = null;
+            task.blockedReason = null;
           }
           broadcastState(room, `${meta.name} reopened ${taskId}`);
           return;
@@ -1406,6 +1421,7 @@ function createTeamSyncServer(options = {}) {
             task.acceptedAt = null;
             task.completedBy = null;
             task.completedAt = null;
+            task.blockedReason = null;
           }
           broadcastState(room, `Host unlocked ${task.taskId}`);
           return;

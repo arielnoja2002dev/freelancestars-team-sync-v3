@@ -219,7 +219,15 @@
       <div class="modal-card">
         <h2 id="confirmTitle" class="modal-title">Leave session?</h2>
         <p id="confirmMessage" class="modal-desc"></p>
+        <div id="confirmModeToggle" class="role-toggle hidden" role="tablist" aria-label="Completion Type">
+          <button id="confirmModeDoneBtn" class="role-tab active" type="button" role="tab" aria-selected="true">Completed</button>
+          <button id="confirmModeBlockedBtn" class="role-tab" type="button" role="tab" aria-selected="false">Can't Finish</button>
+        </div>
         <div id="confirmChecklist" class="modal-checklist hidden"></div>
+        <div id="confirmReasonWrap" class="field hidden">
+          <label for="confirmReasonInput" class="sr-only">Reason why task cannot be finished</label>
+          <input id="confirmReasonInput" type="text" placeholder="Reason (e.g. Missing SVG / asset)..." maxlength="200" />
+        </div>
         <div class="modal-actions">
           <button id="confirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
           <button id="confirmOkBtn" class="btn btn-danger btn-sm" type="button">Leave</button>
