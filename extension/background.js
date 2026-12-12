@@ -782,25 +782,29 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (
-    changeInfo.status === "complete" &&
+    (changeInfo.status === "complete" || changeInfo.url) &&
     tab &&
     typeof tab.url === "string" &&
     /^https:\/\/([^/]+\.)?freelancestars\.org\/design_tasks\/\d+/i.test(tab.url)
   ) {
-    chrome.tabs
-      .sendMessage(tabId, { type: "TEAM_SYNC_CHECK_OPEN_PAGE" })
-      .then((res) => {
-        if (res && res.ok) {
-          chrome.runtime
-            .sendMessage({
-              type: "TEAM_SYNC_OPEN_PAGE_INFO",
-              url: res.url,
-              hasAssignBtn: Boolean(res.hasAssignBtn),
-              canDirectConfirm: Boolean(res.canDirectConfirm),
-            })
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
+    const checkAndNotify = () => {
+      chrome.tabs
+        .sendMessage(tabId, { type: "TEAM_SYNC_CHECK_OPEN_PAGE" })
+        .then((res) => {
+          if (res && res.ok) {
+            chrome.runtime
+              .sendMessage({
+                type: "TEAM_SYNC_OPEN_PAGE_INFO",
+                url: res.url,
+                hasAssignBtn: Boolean(res.hasAssignBtn),
+                canDirectConfirm: Boolean(res.canDirectConfirm),
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    };
+    checkAndNotify();
+    setTimeout(checkAndNotify, 900);
   }
 });

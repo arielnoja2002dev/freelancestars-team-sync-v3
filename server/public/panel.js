@@ -654,6 +654,7 @@ let didAutoSyncOnConnect = false;
 let lastSeenChatId = null;
 let hasUnreadChat = false;
 let openPageCanDirectConfirm = false;
+let lastOpenPageCheckAt = 0;
 
 function setConnectedTab(tab) {
   if (tab === "mytask" && activeConnectedTab === "mytask") {
@@ -1126,6 +1127,15 @@ function renderOpenTasks() {
   }
 
   const hasActiveOpen = hasCurrentUserActiveOpenTask();
+  if (hasActiveOpen && !openPageCanDirectConfirm && Date.now() - lastOpenPageCheckAt > 1500) {
+    lastOpenPageCheckAt = Date.now();
+    chrome.runtime.sendMessage({ type: "TEAM_SYNC_CHECK_OPEN_PAGE" }, (res) => {
+      if (res && res.ok && Boolean(res.canDirectConfirm) !== openPageCanDirectConfirm) {
+        openPageCanDirectConfirm = Boolean(res.canDirectConfirm);
+        if (taskViewMode === "opentask") renderTasks();
+      }
+    });
+  }
   els.tasksContainer.innerHTML = filtered
     .map((t) => {
       const serverTask = currentState.tasks && currentState.tasks[t.taskId];

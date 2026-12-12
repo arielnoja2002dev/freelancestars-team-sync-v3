@@ -313,6 +313,9 @@
     return true;
   }
 
+  let lastReportedOpenPageKey = "";
+  let openPageCheckTimer = null;
+
   function detectOpenPageCapabilities() {
     const clickables = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"));
     const hasAssignBtn = clickables.some((el) => normText(el).toLowerCase().startsWith("assign task"));
@@ -330,6 +333,41 @@
       canDirectConfirm: hasVersionControls || hasConfirmHeading,
     };
   }
+
+  function reportOpenPageCapabilitiesIfDetailPage() {
+    if (!/^\/design_tasks\/\d+/i.test(location.pathname)) {
+      lastReportedOpenPageKey = "";
+      return;
+    }
+    const info = detectOpenPageCapabilities();
+    const key = `${info.url}|${info.hasAssignBtn}|${info.canDirectConfirm}`;
+    if (key !== lastReportedOpenPageKey) {
+      lastReportedOpenPageKey = key;
+      chrome.runtime
+        .sendMessage({
+          type: "TEAM_SYNC_OPEN_PAGE_INFO",
+          url: info.url,
+          hasAssignBtn: info.hasAssignBtn,
+          canDirectConfirm: info.canDirectConfirm,
+        })
+        .catch(() => {});
+    }
+  }
+
+  function scheduleOpenPageCheck() {
+    if (openPageCheckTimer) clearTimeout(openPageCheckTimer);
+    openPageCheckTimer = setTimeout(reportOpenPageCapabilitiesIfDetailPage, 350);
+  }
+
+  if (typeof MutationObserver !== "undefined" && document.body) {
+    const observer = new MutationObserver(() => {
+      if (/^\/design_tasks\/\d+/i.test(location.pathname)) {
+        scheduleOpenPageCheck();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+  scheduleOpenPageCheck();
 
   function clickAssignTaskOnPage(taskId) {
     const clickables = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"));
