@@ -979,7 +979,8 @@ function renderOpenTasks() {
           : "";
         buttons.push(`<button class="btn btn-primary btn-xs" data-act="open_more_open" data-id="${escapeHtml(t.taskId)}"${disabledAttr}>Show More</button>`);
       } else if (isMine || currentState.isHost) {
-        buttons.push(`<button class="btn btn-success btn-xs" data-act="assign_open" data-id="${escapeHtml(t.taskId)}">Assign Task</button>`);
+        buttons.push(`<button class="btn btn-primary btn-xs" data-act="assign_open" data-id="${escapeHtml(t.taskId)}">Assign Task</button>`);
+        buttons.push(`<button class="btn btn-success btn-xs" data-act="complete_open" data-id="${escapeHtml(t.taskId)}">Mark as Done</button>`);
         buttons.push(`<button class="btn btn-secondary btn-xs" data-act="release" data-id="${escapeHtml(t.taskId)}">Release</button>`);
       }
       buttons.push(`<button class="btn btn-secondary btn-xs" data-act="copy_id" data-id="${escapeHtml(t.taskId)}">Copy ID</button>`);
@@ -1152,6 +1153,33 @@ els.tasksContainer.addEventListener("click", (e) => {
       if (ok) {
         chrome.runtime.sendMessage({ type: "TEAM_SYNC_OPEN_TASK", taskId, targetKind: "open_tasks" });
       }
+    });
+  } else if (act === "complete_open") {
+    const serverTask = currentState.tasks && currentState.tasks[taskId];
+    const isEditing = serverTask && serverTask.teamStatus === "in_progress";
+    const myLower = (currentState.name || "").trim().toLowerCase();
+    const isMine = isEditing && serverTask.assignee && serverTask.assignee.toLowerCase() === myLower;
+    if (isEditing && !isMine && !currentState.isHost) {
+      showToast(`Only ${serverTask.assignee || "the Host"} can mark this task done.`, "error");
+      return;
+    }
+    const openTaskObj = openTasksList.find((t) => t && t.taskId === taskId) || { taskId };
+    openConfirmModal({
+      title: "Mark task as Done?",
+      message: `Before marking ${taskId} as done, please check both items:`,
+      okLabel: "Mark as Done",
+      okVariant: "success",
+      checklist: [
+        "Finalized new version (no *_prepared.svg left)",
+        "Confirmed task on FreelanceStars (selected version & submitted)",
+      ],
+      onConfirm: () => {
+        sendAction({ type: "complete_open_task", task: openTaskObj }, (ok) => {
+          if (ok) {
+            chrome.runtime.sendMessage({ type: "TEAM_SYNC_RETURN_TO_TASKS" });
+          }
+        });
+      },
     });
   } else if (act === "assign_open") {
     const serverTask = currentState.tasks && currentState.tasks[taskId];

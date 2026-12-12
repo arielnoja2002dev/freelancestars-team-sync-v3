@@ -1138,6 +1138,20 @@ function createTeamSyncServer(options = {}) {
             existing &&
             existing.teamStatus === "in_progress" &&
             existing.assignee &&
+            existing.assignee.toLowerCase() !== myLower &&
+            !meta.isHost
+          ) {
+            sendJson(ws, {
+              type: "error",
+              message: `Only ${existing.assignee} or the Host can mark this task done.`,
+            });
+            return;
+          }
+          const myLower = meta.name.toLowerCase();
+          if (
+            existing &&
+            existing.teamStatus === "in_progress" &&
+            existing.assignee &&
             existing.assignee.toLowerCase() !== myLower
           ) {
             sendJson(ws, {
@@ -1290,6 +1304,20 @@ function createTeamSyncServer(options = {}) {
           const existing = Object.hasOwn(room.tasks, taskId) ? room.tasks[taskId] : null;
           if (existing && existing.teamStatus === "done") {
             sendJson(ws, { type: "error", message: "Task is already marked as done." });
+            return;
+          }
+          const myLower = meta.name.toLowerCase();
+          if (
+            existing &&
+            existing.teamStatus === "in_progress" &&
+            existing.assignee &&
+            existing.assignee.toLowerCase() !== myLower &&
+            !meta.isHost
+          ) {
+            sendJson(ws, {
+              type: "error",
+              message: `Only ${existing.assignee} or the Host can mark this task done.`,
+            });
             return;
           }
           if (!existing && Object.keys(room.tasks).length >= MAX_STORED_TASKS) {

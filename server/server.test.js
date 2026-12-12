@@ -490,6 +490,14 @@ test("REL-H5: Task state machine enforces release_task and complete_task invaria
     );
     assert.match((await alice.nextMessage()).message, /already accepted by BOB/i);
 
+    alice.send(
+      JSON.stringify({
+        type: "complete_open_task",
+        task: { taskId: "OPEN-55" },
+      })
+    );
+    assert.match((await alice.nextMessage()).message, /Only BOB or the Host/i);
+
     bob.send(JSON.stringify({ type: "release_task", taskId: "OPEN-55" }));
     const openReleased = await bob.nextMessage();
     await alice.nextMessage();
