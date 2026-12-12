@@ -579,20 +579,42 @@ input:focus-visible {
 }
 
 .search-wrap {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  background: transparent;
+  border-bottom: 1.5px solid var(--border);
+  transition: border-color var(--transition);
 }
 
-.sync-toolbar .search-wrap input {
-  padding: 6px 46px 6px 10px;
+.search-wrap:focus-within {
+  border-bottom-color: var(--primary);
+}
+
+.search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.search-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 0;
   font-size: 12px;
-  border-radius: 8px;
+}
+
+.search-wrap input:focus {
+  border: none;
+  box-shadow: none;
 }
 
 .search-clear-btn {
-  position: absolute;
-  right: 8px;
+  flex-shrink: 0;
   font-size: 11px;
   font-weight: 600;
   padding: 2px 4px;
