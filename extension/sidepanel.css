@@ -109,18 +109,18 @@ html, body {
 
 .btn-retry {
   margin-top: 6px;
-  padding: 9px 20px;
+  padding: 0;
   border: none;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #ffffff;
+  border-radius: 0;
+  background: transparent;
+  color: var(--primary);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 180ms ease;
 }
 
 .btn-retry:hover {
-  background: var(--primary-hover);
+  background: transparent;
+  text-decoration: underline;
 }
