@@ -81,8 +81,12 @@ const els = {
   passwordInput: document.getElementById("passwordInput"),
   connectBtn: document.getElementById("connectBtn"),
   userCount: document.getElementById("userCount"),
+  teamUnreadDot: document.getElementById("teamUnreadDot"),
   teamTotalDone: document.getElementById("teamTotalDone"),
   usersList: document.getElementById("usersList"),
+  chatMessages: document.getElementById("chatMessages"),
+  chatForm: document.getElementById("chatForm"),
+  chatInput: document.getElementById("chatInput"),
   sessionIdBadge: document.getElementById("sessionIdBadge"),
   sessionGroupSummary: document.getElementById("sessionGroupSummary"),
   passwordStateTag: document.getElementById("passwordStateTag"),
@@ -584,6 +588,8 @@ let openTasksList = [];
 let openTasksLoading = false;
 let openTasksError = null;
 let didAutoSyncOnConnect = false;
+let lastSeenChatId = null;
+let hasUnreadChat = false;
 
 function setConnectedTab(tab) {
   if (tab === "mytask" && activeConnectedTab === "mytask") {
@@ -609,7 +615,18 @@ function setConnectedTab(tab) {
   els.tabMytask.classList.toggle("hidden", tab !== "mytask");
   els.tabTeam.classList.toggle("hidden", tab !== "team");
   els.tabSetting.classList.toggle("hidden", tab !== "setting");
-  if (tab === "mytask") {
+  if (tab === "team") {
+    hasUnreadChat = false;
+    els.teamUnreadDot?.classList.add("hidden");
+    const msgs = currentState.messages || [];
+    if (msgs.length > 0) {
+      lastSeenChatId = msgs[msgs.length - 1].id;
+    }
+    if (els.chatMessages) {
+      els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+    }
+    els.chatInput?.focus();
+  } else if (tab === "mytask") {
     renderTasks();
     if (taskViewMode === "opentask") {
       fetchOpenTasks(false);
@@ -861,6 +878,76 @@ function renderUsers() {
     })
     .join("");
 }
+
+function formatChatTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderChatMessages() {
+  if (!els.chatMessages) return;
+  const msgs = Array.isArray(currentState.messages) ? currentState.messages : [];
+  const myLower = (currentState.name || "").trim().toLowerCase();
+
+  if (msgs.length === 0) {
+    els.chatMessages.innerHTML = `<div class="chat-empty">No messages yet. Say hello to your team!</div>`;
+    hasUnreadChat = false;
+    els.teamUnreadDot?.classList.add("hidden");
+    return;
+  }
+
+  const latest = msgs[msgs.length - 1];
+  if (activeConnectedTab === "team") {
+    lastSeenChatId = latest.id;
+    hasUnreadChat = false;
+  } else if (latest && latest.id !== lastSeenChatId) {
+    const isFromMe = (latest.sender || "").trim().toLowerCase() === myLower;
+    if (!isFromMe) {
+      hasUnreadChat = true;
+    } else {
+      lastSeenChatId = latest.id;
+    }
+  }
+  els.teamUnreadDot?.classList.toggle("hidden", !hasUnreadChat);
+
+  const wasNearBottom =
+    els.chatMessages.scrollHeight - els.chatMessages.scrollTop - els.chatMessages.clientHeight < 48;
+
+  els.chatMessages.innerHTML = msgs
+    .map((m) => {
+      const isMine = (m.sender || "").trim().toLowerCase() === myLower;
+      const hostTag = m.isHost ? `<span class="mini-tag">Host</span>` : "";
+      const timeLabel = formatChatTime(m.sentAt);
+      return `
+        <div class="chat-msg ${isMine ? "chat-msg-mine" : "chat-msg-other"}">
+          <div class="chat-msg-meta">
+            <span class="chat-msg-sender">${escapeHtml(m.sender || "Unknown")}</span>
+            ${hostTag}
+            <span>${escapeHtml(timeLabel)}</span>
+          </div>
+          <div class="chat-msg-text">${escapeHtml(m.text || "")}</div>
+        </div>`;
+    })
+    .join("");
+
+  if (wasNearBottom || activeConnectedTab === "team") {
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+}
+
+els.chatForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = (els.chatInput?.value || "").trim();
+  if (!text) return;
+  sendAction({ type: "send_chat", text }, (ok) => {
+    if (ok && els.chatInput) {
+      els.chatInput.value = "";
+      els.chatInput.focus();
+    }
+  });
+});
 
 function hasCurrentUserActiveTask() {
   const myName = (currentState.name || "").trim().toLowerCase();
@@ -1352,6 +1439,7 @@ function renderAll(showNoteToast = false, showErrorToast = false) {
     els.passwordForm.classList.toggle("hidden", !currentState.isHost);
     els.nonHostSettingNote.classList.toggle("hidden", Boolean(currentState.isHost));
     renderUsers();
+    renderChatMessages();
     renderTasks();
     if (!didAutoSyncOnConnect) {
       didAutoSyncOnConnect = true;
@@ -1362,6 +1450,9 @@ function renderAll(showNoteToast = false, showErrorToast = false) {
     }
   } else {
     didAutoSyncOnConnect = false;
+    lastSeenChatId = null;
+    hasUnreadChat = false;
+    els.teamUnreadDot?.classList.add("hidden");
     openTasksList = [];
     openTasksError = null;
     taskViewMode = "mytask";

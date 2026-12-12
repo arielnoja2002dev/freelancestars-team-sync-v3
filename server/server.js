@@ -28,6 +28,10 @@ const DEFAULT_ALLOWED_ORIGIN = "chrome-extension://cihmehffmcmliekfeoapckgndblon
 const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
 const MAX_INCOMING_TASKS = 1000;
 const MAX_STORED_TASKS = 2000;
+const MAX_CHAT_MESSAGES = 100;
+const MAX_CHAT_TEXT_LEN = 500;
+const CHAT_RATE_LIMIT_MAX = 6;
+const CHAT_RATE_LIMIT_WINDOW_MS = 5000;
 const MAX_SESSIONS = 100;
 const HEARTBEAT_INTERVAL_MS = 20000;
 const HOST_PROBE_TIMEOUT_MS = 500;
@@ -339,6 +343,7 @@ function createTeamSyncServer(options = {}) {
       hasPassword: Boolean(room.passwordHash),
       tasks: room.tasks,
       users: getConnectedUsers(room),
+      messages: room.messages || [],
       updatedAt: room.updatedAt,
       note: eventNote || null,
     };
@@ -924,6 +929,7 @@ function createTeamSyncServer(options = {}) {
                 hostToken,
                 passwordHash,
                 tasks: Object.create(null),
+                messages: [],
                 clients: new Map(),
                 createdAt: nowIso,
                 updatedAt: nowIso,
@@ -1055,6 +1061,35 @@ function createTeamSyncServer(options = {}) {
         }
 
         room.lastActivityAt = Date.now();
+
+        if (msg.type === "send_chat") {
+          const text = cleanStr(msg.text, MAX_CHAT_TEXT_LEN);
+          if (!text) return;
+          const nowMs = Date.now();
+          if (!Array.isArray(meta.chatTimestamps)) meta.chatTimestamps = [];
+          meta.chatTimestamps = meta.chatTimestamps.filter((ts) => nowMs - ts < CHAT_RATE_LIMIT_WINDOW_MS);
+          if (meta.chatTimestamps.length >= CHAT_RATE_LIMIT_MAX) {
+            sendJson(ws, {
+              type: "error",
+              message: "Sending messages too fast. Please wait a moment.",
+            });
+            return;
+          }
+          meta.chatTimestamps.push(nowMs);
+          if (!Array.isArray(room.messages)) room.messages = [];
+          room.messages.push({
+            id: crypto.randomUUID(),
+            sender: meta.name,
+            isHost: Boolean(meta.isHost),
+            text,
+            sentAt: new Date().toISOString(),
+          });
+          if (room.messages.length > MAX_CHAT_MESSAGES) {
+            room.messages = room.messages.slice(-MAX_CHAT_MESSAGES);
+          }
+          broadcastState(room);
+          return;
+        }
 
         if (msg.type === "sync_tasks") {
           if (Array.isArray(msg.tasks) && msg.tasks.length > MAX_INCOMING_TASKS) {

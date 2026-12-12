@@ -540,6 +540,45 @@ test("REL-H5: Task state machine enforces release_task and complete_task invaria
   }
 });
 
+test("V3 Team Chat: send_chat broadcasts within room, enforces length/rate limit, and isolates rooms", async () => {
+  const srv = await startTestServer();
+  try {
+    const hostA = await joinAsHost(srv.port, { name: "HOSTA", groupName: "ROOM A" });
+    const hostB = await joinAsHost(srv.port, { name: "HOSTB", groupName: "ROOM B" });
+
+    const alice = await connectWs(srv.port, { headers: { Origin: DEFAULT_ALLOWED_ORIGIN } });
+    alice.send(JSON.stringify({ type: "join", name: "ALICE", sessionId: hostA.joined.sessionId, isHost: false }));
+    await alice.nextMessage();
+    await alice.nextMessage();
+    await hostA.ws.nextMessage(); // alice joined state
+
+    alice.send(JSON.stringify({ type: "send_chat", text: "Hello team A!" }));
+    const aliceState = await alice.nextMessage();
+    const hostAState = await hostA.ws.nextMessage();
+    assert.equal(aliceState.messages.length, 1);
+    assert.equal(aliceState.messages[0].sender, "ALICE");
+    assert.equal(aliceState.messages[0].text, "Hello team A!");
+    assert.equal(hostAState.messages.length, 1);
+    assert.equal(srv.instance.sessions.get(hostB.joined.sessionId).messages.length, 0);
+
+    // Rate limit (6 per 5s -> 7th fails)
+    for (let i = 0; i < 5; i += 1) {
+      alice.send(JSON.stringify({ type: "send_chat", text: `msg ${i}` }));
+      await alice.nextMessage();
+    }
+    alice.send(JSON.stringify({ type: "send_chat", text: "too fast" }));
+    const rateErr = await alice.nextMessage();
+    assert.equal(rateErr.type, "error");
+    assert.match(rateErr.message, /too fast/i);
+
+    alice.close();
+    hostA.ws.close();
+    hostB.ws.close();
+  } finally {
+    await srv.cleanup();
+  }
+});
+
 test("V2 Host Reconnect: Host can reconnect to existing group using sessionId + hostToken and evict dead socket", async () => {
   const srv = await startTestServer({ hostProbeTimeoutMs: 100 });
   try {

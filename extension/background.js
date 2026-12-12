@@ -27,6 +27,7 @@ let sessionState = {
   hasPassword: false,
   tasks: {},
   users: [],
+  messages: [],
   updatedAt: null,
   lastError: null,
   lastErrorCode: null,
@@ -253,6 +254,7 @@ function disconnectFromServer(isManual = true) {
     hasPassword: false,
     tasks: {},
     users: [],
+    messages: [],
     lastError: null,
     lastErrorCode: null,
   };
@@ -405,6 +407,7 @@ async function connectToServer(newConfig, options = {}) {
       sessionState.hasPassword = Boolean(msg.hasPassword);
       sessionState.tasks = msg.tasks || {};
       sessionState.users = msg.users || [];
+      sessionState.messages = Array.isArray(msg.messages) ? msg.messages : [];
       sessionState.updatedAt = msg.updatedAt || null;
       sessionState.lastNote = msg.note || null;
       sessionState.lastError = null;
@@ -431,6 +434,7 @@ async function connectToServer(newConfig, options = {}) {
         hasPassword: false,
         tasks: {},
         users: [],
+        messages: [],
         lastNote: msg.message || "Host ended the session",
         lastError: msg.message || "Host ended the session",
       };
