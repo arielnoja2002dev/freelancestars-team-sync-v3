@@ -229,7 +229,7 @@
         const html = await response.text();
         const parsedDoc = new DOMParser().parseFromString(html, "text/html");
         const parsedResult = scrapeFromDocument(parsedDoc, targetKind);
-        if (parsedResult.found && parsedResult.tasks.length > 0) {
+        if (parsedResult.found) {
           result = parsedResult;
           usedFetchResult = true;
         }

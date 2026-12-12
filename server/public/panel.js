@@ -2,12 +2,13 @@
   if (typeof window.chrome !== "undefined" && window.chrome.runtime && typeof window.chrome.runtime.sendMessage === "function") {
     return;
   }
+  const EXTENSION_ORIGIN = "chrome-extension://cihmehffmcmliekfeoapckgndbloniao";
   let nextReqId = 1;
   const pendingCallbacks = new Map();
   const messageListeners = new Set();
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window.parent) return;
+    if (event.origin !== EXTENSION_ORIGIN || event.source !== window.parent) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.__fstBridgeReply && data.reqId != null) {
@@ -41,7 +42,7 @@
             }
           }, 50000);
         }
-        window.parent.postMessage({ __fstBridge: true, reqId, payload }, "*");
+        window.parent.postMessage({ __fstBridge: true, reqId, payload }, EXTENSION_ORIGIN);
       },
       onMessage: {
         addListener(fn) {
@@ -52,7 +53,7 @@
         },
       },
       reload() {
-        window.parent.postMessage({ __fstBridge: true, payload: { type: "TEAM_SYNC_RELOAD_EXT" } }, "*");
+        window.parent.postMessage({ __fstBridge: true, payload: { type: "TEAM_SYNC_RELOAD_EXT" } }, EXTENSION_ORIGIN);
       },
     },
   };
@@ -937,7 +938,7 @@ function renderOpenTasks() {
       els.tasksContainer.innerHTML = `
         <div class="empty-state">
           <div>No Open tasks match your search.</div>
-          <div class="task-actions" style="justify-content:center; margin-top:10px;">
+          <div class="task-actions empty-state-actions">
             <button class="empty-link-btn" id="emptyOpenClearFilterBtn" type="button">Show All Tasks</button>
           </div>
         </div>`;
@@ -1060,7 +1061,7 @@ function renderTasks() {
       els.tasksContainer.innerHTML = `
         <div class="empty-state">
           <div>No tasks match your current filter or search.</div>
-          <div class="task-actions" style="justify-content:center; margin-top:10px;">
+          <div class="task-actions empty-state-actions">
             <button class="empty-link-btn" id="emptyClearFilterBtn" type="button">Show All Tasks</button>
           </div>
         </div>`;

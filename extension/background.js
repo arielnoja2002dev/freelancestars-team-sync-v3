@@ -247,7 +247,10 @@ function disconnectFromServer(isManual = true) {
     ...sessionState,
     status: "disconnected",
     sessionId: "",
+    name: "",
     groupName: "",
+    isHost: false,
+    hasPassword: false,
     tasks: {},
     users: [],
     lastError: null,
@@ -422,7 +425,10 @@ async function connectToServer(newConfig, options = {}) {
         ...sessionState,
         status: "disconnected",
         sessionId: "",
+        name: "",
         groupName: "",
+        isHost: false,
+        hasPassword: false,
         tasks: {},
         users: [],
         lastNote: msg.message || "Host ended the session",
@@ -661,8 +667,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*", active: true }, async (activeTabs) => {
       let target = (activeTabs || []).find((t) => t && t.id != null);
       if (!target) {
-        const allTabs = await chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*" });
-        target = (allTabs || []).find((t) => t && t.id != null);
+        try {
+          const allTabs = await chrome.tabs.query({ url: "https://*.freelancestars.org/design_tasks*" });
+          target = (allTabs || []).find((t) => t && t.id != null);
+        } catch (err) {
+          sendResponse({ ok: false, error: err?.message || "Could not query /design_tasks tabs." });
+          return;
+        }
       }
       if (!target || target.id == null) {
         sendResponse({ ok: false, error: "Open freelancestars.org/design_tasks first." });

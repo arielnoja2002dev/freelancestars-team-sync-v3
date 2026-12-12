@@ -130,13 +130,43 @@ window.addEventListener("online", () => {
   }
 });
 
+const ALLOWED_BRIDGE_REQUEST_TYPES = new Set([
+  "TEAM_SYNC_RELOAD_EXT",
+  "TEAM_SYNC_GET_STATE",
+  "TEAM_SYNC_LIST_SESSIONS",
+  "TEAM_SYNC_SET_SERVER_URL",
+  "TEAM_SYNC_CONNECT",
+  "TEAM_SYNC_DISCONNECT",
+  "TEAM_SYNC_ACTION",
+  "TEAM_SYNC_SYNC_NOW",
+  "TEAM_SYNC_ASSIGN_TASK",
+  "TEAM_SYNC_OPEN_TASK",
+  "TEAM_SYNC_SCROLL_TO_TASK",
+  "TEAM_SYNC_RETURN_TO_TASKS",
+]);
+
 // Bridge messages from remote panel iframe -> chrome.runtime
 window.addEventListener("message", (event) => {
   if (event.origin !== SERVER_ORIGIN || event.source !== panelFrame.contentWindow) return;
   const data = event.data;
-  if (!data || !data.__fstBridge || !data.payload) return;
+  if (!data || typeof data !== "object" || !data.__fstBridge) return;
 
   const { reqId, payload } = data;
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    typeof payload.type !== "string" ||
+    !ALLOWED_BRIDGE_REQUEST_TYPES.has(payload.type)
+  ) {
+    if (reqId != null && panelFrame.contentWindow) {
+      panelFrame.contentWindow.postMessage(
+        { __fstBridgeReply: true, reqId, response: { ok: false, error: "Disallowed message type" } },
+        SERVER_ORIGIN
+      );
+    }
+    return;
+  }
+
   try {
     chrome.runtime.sendMessage(payload, (response) => {
       const errMsg = chrome.runtime.lastError?.message || null;
@@ -163,7 +193,7 @@ window.addEventListener("message", (event) => {
 
 // Forward background broadcasts -> remote panel iframe
 chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || !panelFrame.contentWindow || panelFrame.classList.contains("hidden")) return;
+  if (!msg || msg.type !== "TEAM_SYNC_STATE" || !panelFrame.contentWindow || panelFrame.classList.contains("hidden")) return;
   panelFrame.contentWindow.postMessage(
     {
       __fstBridgeEvent: true,

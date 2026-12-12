@@ -618,6 +618,11 @@ input:focus-visible {
   display: none;
 }
 
+.filter-bar .search-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
 .filter-tabs {
   display: inline-flex;
   align-items: center;
@@ -626,6 +631,12 @@ input:focus-visible {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.filter-chip-icon {
+  display: inline-flex;
+  align-items: center;
 }
 
 .filter-actions-group {
@@ -823,6 +834,11 @@ input:focus-visible {
   border-radius: var(--radius);
   color: var(--text-muted);
   font-size: 13px;
+}
+
+.empty-state-actions {
+  justify-content: center;
+  margin-top: 10px;
 }
 
 .modal-backdrop {
@@ -1090,5 +1106,17 @@ input:focus-visible {
 .server-config-actions {
   display: flex;
   justify-content: flex-end;
+}
+
+.session-info-box {
+  margin-bottom: 14px;
+}
+
+.session-info-row {
+  margin-bottom: 6px;
+}
+
+.field-hint-flush {
+  margin: 0;
 }
 

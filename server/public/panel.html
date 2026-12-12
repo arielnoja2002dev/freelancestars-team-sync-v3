@@ -125,12 +125,12 @@
 
       <section id="tabMytask" class="tasks-section">
         <div id="taskFilterBar" class="filter-bar">
-          <div class="search-wrap" style="flex:1; min-width:0;">
+          <div class="search-wrap">
             <label for="searchInput" class="sr-only">Search tasks</label>
             <input id="searchInput" type="text" placeholder="Search Task ID, project..." />
             <button id="clearSearchBtn" class="btn btn-link search-clear-btn hidden" type="button">Clear</button>
           </div>
-          <div class="filter-tabs" role="tablist" aria-label="Task Filters" style="flex-shrink:0;">
+          <div class="filter-tabs" role="tablist" aria-label="Task Filters">
             <button class="filter-chip active" data-filter="all" type="button" role="tab" aria-selected="true" title="All Active Tasks" aria-label="All Active Tasks">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="8" y1="6" x2="21" y2="6" />
@@ -143,7 +143,7 @@
               <span class="chip-count" id="countAll">0</span>
             </button>
             <button id="doneFilterBtn" class="filter-chip" data-filter="done_toggle" type="button" role="tab" aria-selected="false" title="My Done (click again for Team Done)" aria-label="My Done">
-              <span id="doneFilterLabel" style="display:inline-flex; align-items:center;">
+              <span id="doneFilterLabel" class="filter-chip-icon">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                   <circle cx="12" cy="7" r="4" />
@@ -173,12 +173,12 @@
       </section>
 
       <section id="tabSetting" class="card compact-card hidden">
-        <div id="sessionInfoBox" style="margin-bottom:14px;">
-          <div class="section-row" style="margin-bottom:6px;">
+        <div id="sessionInfoBox" class="session-info-box">
+          <div class="section-row session-info-row">
             <h2 class="section-label">Active Group</h2>
             <span id="sessionIdBadge" class="mini-tag"></span>
           </div>
-          <p id="sessionGroupSummary" class="field-hint" style="margin:0;"></p>
+          <p id="sessionGroupSummary" class="field-hint field-hint-flush"></p>
         </div>
 
         <div class="section-row">
@@ -190,7 +190,7 @@
           <input id="newPasswordInput" type="password" placeholder="New password (blank = remove)" />
           <button class="btn btn-primary btn-sm" type="submit">Save</button>
         </form>
-        <p id="nonHostSettingNote" class="field-hint hidden" style="margin:0;">
+        <p id="nonHostSettingNote" class="field-hint field-hint-flush hidden">
           Only the Host can change the session password.
         </p>
       </section>

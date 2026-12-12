@@ -16,6 +16,7 @@ const HEARTBEAT_INTERVAL_MS = 20000;
 const HOST_PROBE_TIMEOUT_MS = 500;
 const SESSION_IDLE_TTL_MS = 2 * 60 * 1000; // 2 minutes idle cleanup for empty rooms
 const MAX_FAILED_PASSWORD_ATTEMPTS = 5;
+const MAX_ROOM_CREATIONS_PER_WINDOW = 10;
 const RATE_LIMIT_WINDOW_MS = 60000;
 
 function parseAllowedOrigins(raw) {
@@ -34,6 +35,17 @@ function hashPassword(password) {
   const saltHex = crypto.randomBytes(16).toString("hex");
   const hashHex = crypto.scryptSync(String(password), saltHex, 64).toString("hex");
   return `scrypt$${saltHex}$${hashHex}`;
+}
+
+function hashPasswordAsync(password) {
+  if (!password) return Promise.resolve(null);
+  return new Promise((resolve, reject) => {
+    const saltHex = crypto.randomBytes(16).toString("hex");
+    crypto.scrypt(String(password), saltHex, 64, (err, derivedKey) => {
+      if (err) return reject(err);
+      resolve(`scrypt$${saltHex}$${derivedKey.toString("hex")}`);
+    });
+  });
 }
 
 function verifyPassword(password, storedHash) {
@@ -90,12 +102,17 @@ function isLoopbackAddress(addr) {
 }
 
 function isPrivateProxyAddress(addr) {
+  if (!addr || typeof addr !== "string") return false;
+  const lower = addr.toLowerCase();
   return (
-    isLoopbackAddress(addr) ||
-    addr.startsWith("10.") ||
-    addr.startsWith("::ffff:10.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(addr) ||
-    /^::ffff:172\.(1[6-9]|2\d|3[01])\./.test(addr)
+    isLoopbackAddress(lower) ||
+    lower.startsWith("10.") ||
+    lower.startsWith("::ffff:10.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(lower) ||
+    /^::ffff:172\.(1[6-9]|2\d|3[01])\./.test(lower) ||
+    lower.startsWith("192.168.") ||
+    lower.startsWith("::ffff:192.168.") ||
+    /^f[cd][0-9a-f]{2}:/.test(lower)
   );
 }
 
@@ -147,14 +164,23 @@ function createTeamSyncServer(options = {}) {
     options.maxFailedAttempts !== undefined
       ? Number(options.maxFailedAttempts)
       : MAX_FAILED_PASSWORD_ATTEMPTS;
+  const maxRoomCreations =
+    options.maxRoomCreations !== undefined
+      ? Number(options.maxRoomCreations)
+      : MAX_ROOM_CREATIONS_PER_WINDOW;
   const rateLimitWindowMs =
     options.rateLimitWindowMs !== undefined
       ? Number(options.rateLimitWindowMs)
       : RATE_LIMIT_WINDOW_MS;
+  const requireOrigin =
+    options.requireOrigin !== undefined
+      ? Boolean(options.requireOrigin)
+      : process.env.NODE_ENV === "production";
 
   const sessions = new Map(); // sessionId -> room
   const clients = new Map(); // ws -> meta
   const failedAttemptsByIp = new Map(); // ipKey -> { count, resetAt }
+  const roomCreationsByIp = new Map(); // ipKey -> { count, resetAt }
   let heartbeatTimer = null;
 
   function runSerializedRoomHostJoin(room, fn) {
@@ -207,6 +233,38 @@ function createTeamSyncServer(options = {}) {
     const existing = failedAttemptsByIp.get(meta.clientIp);
     if (!existing || now >= existing.resetAt) {
       failedAttemptsByIp.set(meta.clientIp, {
+        count: 1,
+        resetAt: now + rateLimitWindowMs,
+      });
+    } else {
+      existing.count += 1;
+    }
+  }
+
+  function isRoomCreationRateLimited(clientIp) {
+    if (maxRoomCreations <= 0) return false;
+    const now = Date.now();
+    const entry = roomCreationsByIp.get(clientIp);
+    if (!entry) return false;
+    if (now >= entry.resetAt) {
+      roomCreationsByIp.delete(clientIp);
+      return false;
+    }
+    return entry.count >= maxRoomCreations;
+  }
+
+  function recordRoomCreation(clientIp) {
+    const now = Date.now();
+    if (roomCreationsByIp.size > 500) {
+      for (const [ip, entry] of roomCreationsByIp.entries()) {
+        if (!entry || now >= entry.resetAt) {
+          roomCreationsByIp.delete(ip);
+        }
+      }
+    }
+    const existing = roomCreationsByIp.get(clientIp);
+    if (!existing || now >= existing.resetAt) {
+      roomCreationsByIp.set(clientIp, {
         count: 1,
         resetAt: now + rateLimitWindowMs,
       });
@@ -449,10 +507,7 @@ function createTeamSyncServer(options = {}) {
           existing.source = "mytask";
           changed = true;
         }
-        if (existing.lastSeenAt !== now) {
-          existing.lastSeenAt = now;
-          changed = true;
-        }
+        existing.lastSeenAt = now;
       }
     }
 
@@ -569,7 +624,8 @@ function createTeamSyncServer(options = {}) {
         res.writeHead(200, {
           "Content-Type": assetSpec.type,
           "Cache-Control": "no-cache",
-          "Content-Security-Policy": `frame-ancestors ${frameAncestors}`,
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors ${frameAncestors}`,
         });
         res.end(content);
       } catch {
@@ -594,11 +650,17 @@ function createTeamSyncServer(options = {}) {
     maxPayload: MAX_WS_PAYLOAD_BYTES,
     verifyClient: ({ req }, cb) => {
       const origin = req?.headers?.origin;
-      if (origin !== undefined) {
-        if (!allowedOrigins.has(origin)) {
-          cb(false, 403, "Forbidden origin");
+      if (origin === undefined) {
+        if (requireOrigin) {
+          cb(false, 403, "Origin header required");
           return;
         }
+        cb(true);
+        return;
+      }
+      if (!allowedOrigins.has(origin)) {
+        cb(false, 403, "Forbidden origin");
+        return;
       }
       cb(true);
     },
@@ -795,6 +857,31 @@ function createTeamSyncServer(options = {}) {
                 }
               }
 
+              if (isRoomCreationRateLimited(meta.clientIp)) {
+                sendJson(ws, {
+                  type: "error",
+                  code: "TOO_MANY_ATTEMPTS",
+                  message: "Too many group sessions created. Please wait a minute and try again.",
+                });
+                return;
+              }
+
+              pruneIdleSessions();
+              if (sessions.size >= maxSessions) {
+                sendJson(ws, {
+                  type: "error",
+                  code: "MAX_SESSIONS_REACHED",
+                  message: "Server group limit reached. Please try again shortly.",
+                });
+                return;
+              }
+
+              recordRoomCreation(meta.clientIp);
+              const customGroup = String(msg.groupName || "").trim().slice(0, 40);
+              const trimmedPass = typeof msg.password === "string" ? msg.password.trim() : "";
+              const passwordHash = trimmedPass ? await hashPasswordAsync(trimmedPass) : null;
+              if (ws.readyState !== ws.OPEN || !clients.has(ws) || meta.authenticated) return;
+
               pruneIdleSessions();
               if (sessions.size >= maxSessions) {
                 sendJson(ws, {
@@ -807,8 +894,6 @@ function createTeamSyncServer(options = {}) {
 
               const sessionId = generateSessionId(sessions);
               const hostToken = crypto.randomBytes(16).toString("hex");
-              const customGroup = String(msg.groupName || "").trim().slice(0, 40);
-              const trimmedPass = typeof msg.password === "string" ? msg.password.trim() : "";
               const nowIso = new Date().toISOString();
 
               const room = {
@@ -816,7 +901,7 @@ function createTeamSyncServer(options = {}) {
                 groupName: customGroup || `${name}'S GROUP`,
                 hostName: name,
                 hostToken,
-                passwordHash: trimmedPass ? hashPassword(trimmedPass) : null,
+                passwordHash,
                 tasks: Object.create(null),
                 clients: new Map(),
                 createdAt: nowIso,
@@ -883,7 +968,7 @@ function createTeamSyncServer(options = {}) {
               const providedPass = typeof msg.password === "string" ? msg.password.trim() : "";
               if (!verifyPassword(providedPass, room.passwordHash)) {
                 recordFailedPasswordAttempt(meta);
-                if (meta.failedAttempts > maxFailedAttempts) {
+                if (meta.failedAttempts >= maxFailedAttempts) {
                   sendJson(ws, {
                     type: "error",
                     code: "TOO_MANY_ATTEMPTS",
@@ -1043,7 +1128,6 @@ function createTeamSyncServer(options = {}) {
           const activeOpen = Object.values(room.tasks).find(
             (t) =>
               t &&
-              t.source === "opentask" &&
               t.teamStatus === "in_progress" &&
               t.assignee &&
               t.assignee.trim().toLowerCase() === myLower &&
@@ -1052,7 +1136,7 @@ function createTeamSyncServer(options = {}) {
           if (activeOpen) {
             sendJson(ws, {
               type: "error",
-              message: "Release or assign your current Open task first.",
+              message: "Release or finish your current task first.",
             });
             return;
           }
@@ -1240,11 +1324,15 @@ function createTeamSyncServer(options = {}) {
           const task =
             isSafeTaskKey(taskId) && Object.hasOwn(room.tasks, taskId) ? room.tasks[taskId] : null;
           if (!task) return;
-          task.teamStatus = "open";
-          task.assignee = null;
-          task.acceptedAt = null;
-          task.completedBy = null;
-          task.completedAt = null;
+          if (task.source === "opentask") {
+            delete room.tasks[taskId];
+          } else {
+            task.teamStatus = "open";
+            task.assignee = null;
+            task.acceptedAt = null;
+            task.completedBy = null;
+            task.completedAt = null;
+          }
           broadcastState(room, `Host unlocked ${task.taskId}`);
           return;
         }
@@ -1274,7 +1362,9 @@ function createTeamSyncServer(options = {}) {
             return;
           }
           const newPass = String(msg.password || "").trim();
-          room.passwordHash = newPass ? hashPassword(newPass) : null;
+          const nextPasswordHash = newPass ? await hashPasswordAsync(newPass) : null;
+          if (!sessions.has(room.sessionId)) return;
+          room.passwordHash = nextPasswordHash;
           broadcastState(
             room,
             newPass ? "Host enabled a session password" : "Host removed session password"
@@ -1365,15 +1455,17 @@ if (require.main === module) {
   process.on("SIGTERM", handleShutdown);
 
   instance.listen(() => {
-    console.log(`FreelanceStars Team Sync Cloud Server (v2) listening on port ${port}`);
+    console.log(`FreelanceStars Team Sync Cloud Server (v3) listening on port ${port}`);
   });
 }
 
 module.exports = {
   createTeamSyncServer,
   hashPassword,
+  hashPasswordAsync,
   verifyPassword,
   getClientIpKey,
+  isPrivateProxyAddress,
   parseAllowedOrigins,
   DEFAULT_ALLOWED_ORIGIN,
   MAX_WS_PAYLOAD_BYTES,

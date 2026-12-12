@@ -7,7 +7,10 @@ const WebSocket = require("ws");
 const {
   createTeamSyncServer,
   hashPassword,
+  hashPasswordAsync,
   verifyPassword,
+  getClientIpKey,
+  isPrivateProxyAddress,
   DEFAULT_ALLOWED_ORIGIN,
   MAX_WS_PAYLOAD_BYTES,
   MAX_INCOMING_TASKS,
@@ -155,7 +158,15 @@ test("SEC-H4: HTTP CORS never returns wildcard and /health + /sessions work with
     const panelHtml = await httpRequest(srv.port, "/panel");
     assert.equal(panelHtml.statusCode, 200);
     assert.match(panelHtml.headers["content-type"], /text\/html/);
-    assert.match(panelHtml.headers["content-security-policy"], /frame-ancestors/);
+    assert.equal(panelHtml.headers["x-content-type-options"], "nosniff");
+    const csp = panelHtml.headers["content-security-policy"];
+    assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /script-src 'self'/);
+    assert.match(csp, /style-src 'self' https:\/\/fonts\.googleapis\.com/);
+    assert.match(csp, /font-src https:\/\/fonts\.gstatic\.com/);
+    assert.match(csp, /object-src 'none'/);
+    assert.match(csp, /base-uri 'none'/);
+    assert.match(csp, /frame-ancestors/);
 
     const panelJs = await httpRequest(srv.port, "/panel.js");
     assert.equal(panelJs.statusCode, 200);
@@ -289,11 +300,14 @@ test("SEC-H3: scrypt password hashing + legacy SHA-256 verification + ALREADY_JO
     const ws1 = await connectWs(srv.port, {
       headers: { Origin: DEFAULT_ALLOWED_ORIGIN, "X-Forwarded-For": "203.0.113.55" },
     });
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
       ws1.send(JSON.stringify({ type: "join", name: "BOB", sessionId, password: "bad", isHost: false }));
       const err = await ws1.nextMessage();
       assert.equal(err.code, "INVALID_PASSWORD");
     }
+    ws1.send(JSON.stringify({ type: "join", name: "BOB", sessionId, password: "bad", isHost: false }));
+    const thirdErr = await ws1.nextMessage();
+    assert.equal(thirdErr.code, "TOO_MANY_ATTEMPTS");
 
     const ws2 = await connectWs(srv.port, {
       headers: { Origin: DEFAULT_ALLOWED_ORIGIN, "X-Forwarded-For": "203.0.113.55" },
@@ -443,6 +457,10 @@ test("REL-H5: Task state machine enforces release_task and complete_task invaria
     bob.send(JSON.stringify({ type: "complete_task", taskId: "T-10" }));
     assert.match((await bob.nextMessage()).message, /Only ALICE or the Host/i);
 
+    bob.send(JSON.stringify({ type: "release_task", taskId: "T-11" }));
+    await bob.nextMessage();
+    await alice.nextMessage();
+
     alice.send(JSON.stringify({ type: "complete_task", taskId: "T-10" }));
     await alice.nextMessage();
     await bob.nextMessage();
@@ -578,6 +596,204 @@ test("Regression: non-object JSON frames (null, [], 123) return error without un
       assert.match(err.message, /Invalid message object/i);
     }
     ws.close();
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test("V3 Security: requireOrigin rejects missing Origin header with 403", async () => {
+  const srv = await startTestServer({ requireOrigin: true });
+  try {
+    await assert.rejects(
+      () => connectWs(srv.port, { headers: {} }),
+      (err) => err.statusCode === 403
+    );
+
+    const ws = await connectWs(srv.port, { headers: { Origin: DEFAULT_ALLOWED_ORIGIN } });
+    ws.send(JSON.stringify({ type: "ping" }));
+    assert.equal((await ws.nextMessage()).type, "pong");
+    ws.close();
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test("V3 Security: Room creation rate limit per IP + hashPasswordAsync + isPrivateProxyAddress", async () => {
+  assert.equal(isPrivateProxyAddress("192.168.1.10"), true);
+  assert.equal(isPrivateProxyAddress("::ffff:192.168.0.1"), true);
+  assert.equal(isPrivateProxyAddress("fc00::1"), true);
+  assert.equal(isPrivateProxyAddress("fd12:3456:789a::1"), true);
+  assert.equal(isPrivateProxyAddress("8.8.8.8"), false);
+
+  assert.equal(
+    getClientIpKey({ socket: { remoteAddress: "192.168.1.5" }, headers: { "x-forwarded-for": "198.51.100.7" } }),
+    "198.51.100.7"
+  );
+  assert.equal(
+    getClientIpKey({ socket: { remoteAddress: "fd00::1" }, headers: { "x-forwarded-for": "198.51.100.8" } }),
+    "198.51.100.8"
+  );
+
+  const asyncHash = await hashPasswordAsync("async-secret");
+  assert.ok(asyncHash.startsWith("scrypt$"));
+  assert.equal(verifyPassword("async-secret", asyncHash), true);
+  assert.equal(verifyPassword("wrong", asyncHash), false);
+
+  const srv = await startTestServer({ maxRoomCreations: 2, rateLimitWindowMs: 60000 });
+  try {
+    const h1 = await joinAsHost(srv.port, {
+      name: "HOST1",
+      headers: { "X-Forwarded-For": "203.0.113.10" },
+    });
+    const h2 = await joinAsHost(srv.port, {
+      name: "HOST2",
+      headers: { "X-Forwarded-For": "203.0.113.10" },
+    });
+
+    const ws3 = await connectWs(srv.port, {
+      headers: { Origin: DEFAULT_ALLOWED_ORIGIN, "X-Forwarded-For": "203.0.113.10" },
+    });
+    ws3.send(JSON.stringify({ type: "join", name: "HOST3", isHost: true }));
+    const limited = await ws3.nextMessage();
+    assert.equal(limited.code, "TOO_MANY_ATTEMPTS");
+
+    const hOther = await joinAsHost(srv.port, {
+      name: "HOST4",
+      headers: { "X-Forwarded-For": "203.0.113.11" },
+    });
+    assert.equal(hOther.joined.type, "joined");
+
+    ws3.close();
+    h1.ws.close();
+    h2.ws.close();
+    hOther.ws.close();
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test("V3 Correctness: mergeTasks ignores lastSeenAt-only updates, accept_open_task checks all in_progress, host_unlock_task deletes opentask", async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await joinAsHost(srv.port, { name: "HOST" });
+    const sessionId = host.joined.sessionId;
+    const room = srv.instance.sessions.get(sessionId);
+
+    host.ws.send(
+      JSON.stringify({
+        type: "sync_tasks",
+        tasks: [{ taskId: "M-1", project: "Logo", siteStatus: "open" }],
+      })
+    );
+    await host.ws.nextMessage();
+
+    await new Promise((r) => setTimeout(r, 20));
+    const changed = srv.instance.mergeTasks(room, [{ taskId: "M-1", project: "Logo", siteStatus: "open" }]);
+    assert.equal(changed, false);
+
+    const alice = await connectWs(srv.port, { headers: { Origin: DEFAULT_ALLOWED_ORIGIN } });
+    alice.send(JSON.stringify({ type: "join", name: "ALICE", sessionId, isHost: false }));
+    await alice.nextMessage();
+    await alice.nextMessage();
+    await host.ws.nextMessage();
+
+    // Alice accepts MyTask M-1 -> cannot also accept OpenTask OPEN-1
+    alice.send(JSON.stringify({ type: "accept_task", taskId: "M-1" }));
+    await alice.nextMessage();
+    await host.ws.nextMessage();
+
+    alice.send(JSON.stringify({ type: "accept_open_task", task: { taskId: "OPEN-1", project: "Flyer" } }));
+    const openBlocked = await alice.nextMessage();
+    assert.equal(openBlocked.type, "error");
+    assert.match(openBlocked.message, /Release or finish your current task first/i);
+
+    // Host accepts OPEN-2 and then host_unlock_task deletes opentask entry
+    host.ws.send(JSON.stringify({ type: "accept_open_task", task: { taskId: "OPEN-2", project: "Card" } }));
+    await host.ws.nextMessage();
+    await alice.nextMessage();
+    assert.ok(room.tasks["OPEN-2"]);
+
+    host.ws.send(JSON.stringify({ type: "host_unlock_task", taskId: "OPEN-2" }));
+    const unlockedOpenState = await host.ws.nextMessage();
+    await alice.nextMessage();
+    assert.equal(unlockedOpenState.tasks["OPEN-2"], undefined);
+
+    // host_unlock_task resets mytask entry back to open
+    host.ws.send(JSON.stringify({ type: "host_unlock_task", taskId: "M-1" }));
+    const unlockedMyState = await host.ws.nextMessage();
+    await alice.nextMessage();
+    assert.equal(unlockedMyState.tasks["M-1"].teamStatus, "open");
+    assert.equal(unlockedMyState.tasks["M-1"].assignee, null);
+
+    alice.close();
+    host.ws.close();
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test("V3 CSP: Panel assets serve strict CSP and contain no inline styles or event handlers", async () => {
+  const fs = require("fs");
+  const path = require("path");
+  const srv = await startTestServer();
+  try {
+    for (const assetPath of ["/panel", "/panel.html", "/panel.css", "/panel.js"]) {
+      const res = await httpRequest(srv.port, assetPath);
+      assert.equal(res.statusCode, 200, `Expected 200 for ${assetPath}`);
+      const csp = res.headers["content-security-policy"] || "";
+      assert.match(csp, /style-src 'self' https:\/\/fonts\.googleapis\.com/);
+      assert.match(csp, /script-src 'self'/);
+    }
+
+    const panelHtml = fs.readFileSync(path.join(__dirname, "public", "panel.html"), "utf8");
+    const panelJs = fs.readFileSync(path.join(__dirname, "public", "panel.js"), "utf8");
+    const panelCss = fs.readFileSync(path.join(__dirname, "public", "panel.css"), "utf8");
+
+    assert.equal(/\bstyle\s*=/i.test(panelHtml), false, "panel.html must not contain inline style=");
+    assert.equal(/\bstyle\s*=|\.style\./i.test(panelJs), false, "panel.js must not contain inline style= or .style.");
+    assert.equal(/\bon[a-z]+\s*=/i.test(panelHtml), false, "panel.html must not contain inline event handlers");
+
+    for (const selector of [
+      ".filter-bar .search-wrap",
+      ".filter-tabs",
+      ".filter-chip-icon",
+      ".empty-state-actions",
+      ".session-info-box",
+      ".session-info-row",
+      ".field-hint-flush",
+    ]) {
+      assert.ok(panelCss.includes(selector), `panel.css missing ${selector}`);
+    }
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test("V3 Concurrency: host_set_password skips mutation and broadcast if session ends mid-hash", async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await joinAsHost(srv.port, { name: "HOST" });
+    const sessionId = host.joined.sessionId;
+
+    const received = [];
+    host.ws.on("message", (buf) => {
+      try {
+        received.push(JSON.parse(buf.toString()));
+      } catch {}
+    });
+
+    host.ws.send(JSON.stringify({ type: "host_set_password", password: "race-password-123" }));
+    host.ws.send(JSON.stringify({ type: "host_end_session" }));
+
+    await new Promise((r) => setTimeout(r, 250));
+
+    assert.equal(srv.instance.sessions.has(sessionId), false);
+    const endedIdx = received.findIndex((m) => m.type === "session_ended");
+    assert.ok(endedIdx !== -1, "Expected session_ended message");
+    const stateAfterEnd = received.slice(endedIdx + 1).filter((m) => m.type === "state");
+    assert.equal(stateAfterEnd.length, 0, "No state broadcast should occur after session_ended");
+
+    host.ws.close();
   } finally {
     await srv.cleanup();
   }
