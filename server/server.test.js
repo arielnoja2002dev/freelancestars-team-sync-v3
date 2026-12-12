@@ -154,6 +154,7 @@ test("SEC-H4: HTTP CORS never returns wildcard and /health + /sessions work with
     const parsed = JSON.parse(okHealth.body);
     assert.equal(parsed.ok, true);
     assert.equal(parsed.activeSessions, 0);
+    assert.ok(typeof parsed.panelVersion === "string" && parsed.panelVersion.length > 0);
 
     const panelHtml = await httpRequest(srv.port, "/panel");
     assert.equal(panelHtml.statusCode, 200);

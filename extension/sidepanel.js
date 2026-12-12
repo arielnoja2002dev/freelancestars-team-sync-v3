@@ -11,6 +11,9 @@ const panelFrame = document.getElementById("panelFrame");
 let isBooting = false;
 let coldStartTimer = null;
 let offlineHeartbeatTimer = null;
+let versionCheckTimer = null;
+let loadedPanelVersion = null;
+let pendingPanelVersion = null;
 
 function showLoading() {
   panelFrame.classList.add("hidden");
@@ -55,7 +58,45 @@ function startOfflineHeartbeat() {
   }, 5000);
 }
 
+function stopVersionCheck() {
+  if (versionCheckTimer) {
+    clearInterval(versionCheckTimer);
+    versionCheckTimer = null;
+  }
+}
+
+function applyPendingPanelUpdateIfIdle() {
+  if (!pendingPanelVersion || isBooting || panelFrame.classList.contains("hidden")) return;
+  if (document.activeElement === panelFrame) return;
+  const nextVersion = pendingPanelVersion;
+  pendingPanelVersion = null;
+  loadedPanelVersion = nextVersion;
+  panelFrame.src = `${SERVER_URL}/panel?v=${encodeURIComponent(nextVersion)}`;
+}
+
+function startVersionCheck() {
+  stopVersionCheck();
+  versionCheckTimer = setInterval(async () => {
+    if (isBooting || panelFrame.classList.contains("hidden")) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    try {
+      const res = await fetch(`${SERVER_URL}/health?t=${Date.now()}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data && data.panelVersion && loadedPanelVersion && data.panelVersion !== loadedPanelVersion) {
+        pendingPanelVersion = data.panelVersion;
+        applyPendingPanelUpdateIfIdle();
+      }
+    } catch {}
+  }, 60000);
+}
+
 function showOffline() {
+  stopVersionCheck();
+  pendingPanelVersion = null;
   if (coldStartTimer) {
     clearTimeout(coldStartTimer);
     coldStartTimer = null;
@@ -76,6 +117,7 @@ function showPanel() {
   }
   statusView.classList.add("hidden");
   panelFrame.classList.remove("hidden");
+  startVersionCheck();
 }
 
 async function bootShell() {
@@ -97,6 +139,9 @@ async function bootShell() {
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
+    const healthData = await res.json().catch(() => null);
+    loadedPanelVersion = healthData && healthData.panelVersion ? healthData.panelVersion : String(Date.now());
+    pendingPanelVersion = null;
 
     const onFrameLoad = () => {
       panelFrame.removeEventListener("load", onFrameLoad);
@@ -113,7 +158,7 @@ async function bootShell() {
 
     panelFrame.addEventListener("load", onFrameLoad);
     panelFrame.addEventListener("error", onFrameError);
-    panelFrame.src = `${SERVER_URL}/panel?v=${Date.now()}`;
+    panelFrame.src = `${SERVER_URL}/panel?v=${encodeURIComponent(loadedPanelVersion)}`;
   } catch {
     isBooting = false;
     showOffline();
@@ -128,6 +173,10 @@ window.addEventListener("online", () => {
   if (panelFrame.classList.contains("hidden")) {
     bootShell();
   }
+});
+
+window.addEventListener("blur", () => {
+  setTimeout(applyPendingPanelUpdateIfIdle, 0);
 });
 
 const ALLOWED_BRIDGE_REQUEST_TYPES = new Set([

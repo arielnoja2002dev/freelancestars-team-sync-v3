@@ -6,6 +6,23 @@ const { WebSocketServer } = require("ws");
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 
+function computePanelVersion() {
+  try {
+    const hash = crypto.createHash("sha256");
+    for (const file of ["panel.html", "panel.css", "panel.js"]) {
+      const filePath = path.join(PUBLIC_DIR, file);
+      if (fs.existsSync(filePath)) {
+        hash.update(fs.readFileSync(filePath));
+      }
+    }
+    return hash.digest("hex").slice(0, 12);
+  } catch {
+    return String(Date.now());
+  }
+}
+
+const PANEL_VERSION = computePanelVersion();
+
 const DEFAULT_PORT = Number(process.env.PORT || 4747);
 const DEFAULT_ALLOWED_ORIGIN = "chrome-extension://cihmehffmcmliekfeoapckgndbloniao";
 const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
@@ -582,13 +599,17 @@ function createTeamSyncServer(options = {}) {
 
     const pathname = (req.url || "/").split("?")[0];
     if (pathname === "/health") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
       res.end(
         JSON.stringify({
           ok: true,
           uptime: Math.floor(process.uptime()),
           activeSessions: sessions.size,
           connectedClients: clients.size,
+          panelVersion: PANEL_VERSION,
         })
       );
       return;
@@ -623,7 +644,7 @@ function createTeamSyncServer(options = {}) {
         const frameAncestors = Array.from(allowedOrigins).join(" ");
         res.writeHead(200, {
           "Content-Type": assetSpec.type,
-          "Cache-Control": "no-cache",
+          "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors ${frameAncestors}`,
         });
