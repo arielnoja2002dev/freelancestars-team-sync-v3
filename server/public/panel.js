@@ -479,10 +479,12 @@ els.sessionsList.addEventListener("keydown", (e) => {
 
 let pendingConfirmAction = null;
 
-function openConfirmModal({ title, message, okLabel, checklist, onConfirm }) {
+function openConfirmModal({ title, message, okLabel, okVariant = "danger", checklist, onConfirm }) {
   els.confirmTitle.textContent = title;
   els.confirmMessage.textContent = message;
   els.confirmOkBtn.textContent = okLabel || "Confirm";
+  els.confirmOkBtn.classList.remove("btn-danger", "btn-primary", "btn-success");
+  els.confirmOkBtn.classList.add(`btn-${okVariant}`);
   pendingConfirmAction = typeof onConfirm === "function" ? onConfirm : null;
 
   if (Array.isArray(checklist) && checklist.length > 0 && els.confirmChecklist) {
@@ -1168,6 +1170,7 @@ els.tasksContainer.addEventListener("click", (e) => {
       title: "Assign task to you?",
       message: `Assign ${taskId} to your MyTask list?`,
       okLabel: "Assign Task",
+      okVariant: "success",
       onConfirm: () => {
         chrome.runtime.sendMessage({ type: "TEAM_SYNC_ASSIGN_TASK", taskId }, (res) => {
           if (chrome.runtime.lastError || !res || !res.ok) {
@@ -1234,6 +1237,7 @@ els.tasksContainer.addEventListener("click", (e) => {
       title: "Mark task as Done?",
       message: `Before marking ${taskId} as done, please check both items:`,
       okLabel: "Mark as Done",
+      okVariant: "success",
       checklist: [
         "Finalized new version (no *_prepared.svg left)",
         "Confirmed task on FreelanceStars (selected version & submitted)",
