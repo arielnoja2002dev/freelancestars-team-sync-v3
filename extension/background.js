@@ -590,6 +590,7 @@ async function requestTabResync(options = {}) {
       ok: true,
       count: 1,
       tasks: Array.isArray(resp.tasks) ? resp.tasks : undefined,
+      taskIds: Array.isArray(resp.taskIds) ? resp.taskIds : undefined,
       taskCount: typeof resp.taskCount === "number" ? resp.taskCount : undefined,
     };
   }

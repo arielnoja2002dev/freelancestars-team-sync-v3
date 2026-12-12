@@ -202,7 +202,11 @@
           }
           if (res && res.ok && latestState.status === "connected") {
             lastScrapedHash = hash;
-            resolve({ ok: true, taskCount: scrapedTasks.length });
+            resolve({
+              ok: true,
+              taskCount: scrapedTasks.length,
+              taskIds: scrapedTasks.map((t) => t.taskId),
+            });
           } else {
             resolve({ ok: false, error: res?.error || "Sync failed. Check connection." });
           }

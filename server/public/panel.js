@@ -1419,10 +1419,16 @@ els.tasksContainer.addEventListener("click", (e) => {
       return;
     }
     startPendingAccept();
-    sendAction({ type: "accept_task", taskId }, (ok) => {
-      if (ok) {
-        chrome.runtime.sendMessage({ type: "TEAM_SYNC_OPEN_TASK", taskId });
+    sendSyncMessage("my_tasks").then((syncRes) => {
+      if (syncRes && syncRes.ok && Array.isArray(syncRes.taskIds) && !syncRes.taskIds.includes(taskId)) {
+        clearPendingAccept();
+        return;
       }
+      sendAction({ type: "accept_task", taskId }, (ok) => {
+        if (ok) {
+          chrome.runtime.sendMessage({ type: "TEAM_SYNC_OPEN_TASK", taskId });
+        }
+      });
     });
   } else if (act === "release") {
     const targetTask = currentState.tasks && currentState.tasks[taskId];
